@@ -1,25 +1,21 @@
-const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000';
-
-const cards = [
+const steps = [
   {
-    title: 'اللاعبون',
-    description: 'سجلّ اللاعبين، المراكز، والبيانات الأساسية.',
-    status: 'المرحلة 1',
+    title: '١. سجّل اللاعب',
+    description: 'أضف اللاعب ورقم قميصه. هذا الرقم هو مفتاح ربط الفيديو بملفه.',
+    href: '/players',
+    action: 'إدارة اللاعبين',
   },
   {
-    title: 'تحليل الفيديو',
-    description: 'رفع مقطع، تشغيل محرك الرؤية، واستخراج المقاييس.',
-    status: 'المرحلة 1',
+    title: '٢. حلّل فيديو مسجّلًا',
+    description: 'أدخل مسار ملف الفيديو من الكاميرا، وشغّل التحليل. لا يحتاج بثًّا مباشرًا.',
+    href: '/analysis',
+    action: 'بدء تحليل',
   },
   {
-    title: 'التقارير',
-    description: 'تقرير جلسة لكل لاعب مع التنبيهات والتصدير.',
-    status: 'المرحلة 1',
-  },
-  {
-    title: 'الكاميرات',
-    description: 'ربط كاميرات CCTV وبثّ مباشر عبر go2rtc.',
-    status: 'المرحلة 2',
+    title: '٣. راجع النتيجة',
+    description: 'عيّن المسارات لأسماء اللاعبين، واعتمد اللقطات المقترحة في ملف كل لاعب.',
+    href: '/analysis',
+    action: 'عرض النتائج',
   },
 ];
 
@@ -27,37 +23,42 @@ export default function HomePage() {
   return (
     <main className="shell">
       <header className="hero">
-        <span className="badge">Football Academy Analyzer</span>
-        <h1>محلل أكاديميات كرة القدم</h1>
+        <span className="badge">Recorded-first MVP</span>
+        <h1>من فيديو الكاميرا إلى ملف اللاعب</h1>
         <p>
-          منصة عربية أولًا لتحليل الأداء، متابعة الأحمال، والإنذار المبكر
-          بالإصابات — انطلاقًا من كاميرات المراقبة العادية.
+          حلّل فيديوهات المباريات والتدريبات المسجّلة، استخرج مقاييس كل لاعب،
+          واقترح لقطاته المهمة — ثم احفظها في ملفه. البثّ المباشر لاحقًا.
         </p>
         <div className="hero-actions">
-          <a className="button primary" href={`${apiUrl}/health`}>
-            فحص الـ API
+          <a className="button primary" href="/analysis">
+            ابدأ تحليل فيديو
           </a>
-          <a className="button" href="http://localhost:1984" target="_blank" rel="noreferrer">
-            لوحة الكاميرات
+          <a className="button" href="/players">
+            سجل اللاعبين
           </a>
         </div>
       </header>
 
-      <section className="grid" aria-label="وحدات المنصة">
-        {cards.map((card) => (
-          <article className="card" key={card.title}>
-            <div className="card-head">
-              <h2>{card.title}</h2>
-              <span className="pill">{card.status}</span>
-            </div>
-            <p>{card.description}</p>
+      <section className="grid" aria-label="خطوات العمل">
+        {steps.map((step) => (
+          <article className="card" key={step.title}>
+            <h2>{step.title}</h2>
+            <p>{step.description}</p>
+            <a className="card-link" href={step.href}>
+              {step.action} ←
+            </a>
           </article>
         ))}
       </section>
 
+      <section className="notice">
+        <strong>ملاحظة:</strong> هذه النسخة تعالج ملف فيديو موجودًا على خادم
+        الرؤية. رفع الملفات عبر المتصفح (MinIO) هو الخطوة التالية.
+      </section>
+
       <footer className="footer">
-        <span>النسخة 0.1.0 — المرحلة 0: الأساس جاهز.</span>
-        <span>API: {apiUrl}</span>
+        <span>النسخة 0.2.0 — مسار الفيديو المسجّل.</span>
+        <span>API: {process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000'}</span>
       </footer>
     </main>
   );

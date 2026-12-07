@@ -1,0 +1,222 @@
+# مسار الفيديو المسجّل (Recorded MVP)
+
+هذا المستند يصف أول شريحة عمودية مكتملة في المنتج:
+
+> **فيديو مسجّل → تحليل → لاعبون → مقاييس + لقطات → ملف اللاعب**
+
+البثّ المباشر **غير داخل** في هذه المرحلة. راجع القرار في
+[`DEVELOPMENT_PLAN.md`](DEVELOPMENT_PLAN.md#45-قرار-تنفيذي-معتمد-الفيديو-المسجّل-أولًا-recorded-first).
+
+---
+
+## 1. المكوّنات
+
+| المكوّن | المسار | الدور |
+|---|---|---|
+| خدمة الرؤية | `services/vision` | تحليل الفيديو، قصّ اللقطات، إنتاج `VisionSessionResult` |
+| API | `apps/api` | إدارة اللاعبين، مهام التحليل، تعيين المسارات، ملف اللاعب |
+| Web | `apps/web` | واجهات عربية RTL: اللاعبون، تحليل جديد، ملف اللاعب |
+| العقد | `libs/contracts/src/vision.ts` + `src/contracts/session_result.py` | الشكل الوحيد لنتيجة الجلسة |
+| قاعدة البيانات | `init-sql/02_analysis.sql` | جداول `analysis_job`, `session_track`, وربط اللقطات باللاعب |
+
+> **ملاحظة:** API وخدمة الرؤية يستخدمان تخزينًا في الذاكرة حاليًا. إعادة التشغيل
+> تفقد المهام. ربط Postgres/Redis هو الخطوة التالية.
+
+---
+
+## 2. التدفّق
+
+```
+Web: POST /analysis-jobs { academyId, videoPath }
+        ↓
+API: ينشئ مهمة (UUID) → POST vision /analyze
+        ↓
+Vision: يفتح الفيديو → YOLOv8 + تتبّع → مقاييس
+        ↓
+Vision: يقصّ لقطات حول الأحداث → data/clips/{jobId}/*.mp4
+        ↓
+Vision: يبني VisionSessionResult → يخزّنه في الذاكرة
+        ↓
+API: يستعلم الحالة/النتيجة عند الطلب (poll)
+        ↓
+Web: يعرض المسارات → المدرب يعيّن كل مسار للاعب
+        ↓
+ملف اللاعب: المقاييس + اللقطات + التنبيهات
+```
+
+---
+
+## 3. واجهات API
+
+### خدمة الرؤية (منفذ 8000)
+
+| الطريقة | المسار | الوصف |
+|---|---|---|
+| GET | `/health` | فحص الحياة |
+| GET | `/version` | الإصدار والوضع (`recorded`) |
+| GET | `/schema/vision-session-result` | JSON Schema للعقد |
+| POST | `/analyze` | إنشاء مهمة تحليل |
+| GET | `/jobs/{id}` | حالة المهمة وتقدّمها |
+| GET | `/jobs/{id}/result` | النتيجة الكاملة |
+| POST | `/jobs/{id}/cancel` | إلغاء |
+| GET | `/clips/{jobId}/{filename}` | تقديم مقطع/صورة مصغّرة |
+
+مثال طلب:
+
+```json
+{
+  "jobId": "job-123",
+  "academyId": "acad-1",
+  "videoPath": "data/soccer.mp4",
+  "stride": 3,
+  "extractClips": true,
+  "assignments": {
+    "3": { "playerId": "player-uuid", "jerseyNumber": 10 }
+  }
+}
+```
+
+### API المنصة (منفذ 3000)
+
+| الطريقة | المسار | الوصف |
+|---|---|---|
+| GET | `/health` | فحص الحياة |
+| GET | `/players?academyId=` | قائمة اللاعبين |
+| POST | `/players` | إضافة لاعب برقم قميص |
+| GET | `/players/{id}` | بيانات لاعب |
+| GET | `/players/{id}/analysis` | جلسات اللاعب ولقطاته |
+| POST | `/analysis-jobs` | بدء تحليل فيديو |
+| GET | `/analysis-jobs?academyId=` | قائمة المهام |
+| GET | `/analysis-jobs/{id}` | حالة المهمة |
+| GET | `/analysis-jobs/{id}/result` | النتيجة |
+| POST | `/analysis-jobs/{id}/tracks/{trackId}/assign` | ربط مسار بلاعب |
+
+---
+
+## 4. التشغيل
+
+### 1) خدمة الرؤية
+
+```bash
+cd services/vision
+# Windows
+.venv\Scripts\python -m uvicorn service:app --reload --port 8000
+# Linux/macOS
+.venv/bin/python -m uvicorn service:app --reload --port 8000
+```
+
+> التحليل الفعلي يحتاج `ultralytics` + `torch` (في `requirements.txt`). بدونهما
+> تعمل الخدمة وتُسجّل المهمة، لكنها تفشل عند تشغيل النموذج.
+
+### 2) API
+
+```bash
+corepack pnpm dev:api
+```
+
+### 3) الويب
+
+```bash
+corepack pnpm dev:web
+```
+
+افتح <http://localhost:3001>:
+
+1. **اللاعبون** → أضف لاعبًا برقم قميصه.
+2. **تحليل جديد** → أدخل `data/soccer.mp4` (نسبةً إلى مجلد `services/vision`).
+3. انتظر اكتمال المهمة.
+4. عيّن كل مسار (`track_id`) للاعب.
+5. افتح **ملف اللاعب** لرؤية المقاييس واللقطات.
+
+---
+
+## 5. عقد النتيجة
+
+`VisionSessionResult` (camelCase في JSON):
+
+```json
+{
+  "schemaVersion": "1.0",
+  "jobId": "job-123",
+  "academyId": "acad-1",
+  "source": { "kind": "local", "durationSec": 165.0, "fps": 29.97 },
+  "players": [
+    {
+      "trackId": 3,
+      "team": "A",
+      "jerseyNumber": 10,
+      "playerId": "player-uuid",
+      "metrics": {
+        "avgSpeedMps": 2.1,
+        "maxSpeedMps": 7.9,
+        "totalDistanceM": 512.4,
+        "sprintCount": 4,
+        "passes": 3,
+        "shots": 0,
+        "possessionPct": 14.3
+      },
+      "alerts": [
+        { "type": "fatigue", "severity": "info", "timestamp": 20.0, "message": "..." }
+      ]
+    }
+  ],
+  "events": [],
+  "clips": [
+    {
+      "key": "data/clips/job-123/track-3-kick-14000.mp4",
+      "trackId": 3,
+      "eventType": "kick",
+      "startSec": 9.0,
+      "endSec": 19.0,
+      "durationSec": 10.0
+    }
+  ],
+  "calibration": { "pixelsPerMeter": 28.4, "method": "player_height" },
+  "warnings": []
+}
+```
+
+اختبار العقد:
+
+```bash
+cd services/vision
+.venv\Scripts\python -m pytest tests/test_contract.py -q
+```
+
+---
+
+## 6. ما هو مكتمل الآن
+
+- [x] عقد `VisionSessionResult` في Python + TypeScript.
+- [x] تحويل تقرير الجلسة الحقيقي إلى العقد.
+- [x] خدمة FastAPI: `/analyze`, حالة المهمة، النتيجة، JSON Schema.
+- [x] قصّ اللقطات حول الأحداث باستخدام OpenCV.
+- [x] تقديم اللقطات والصور المصغّرة عبر HTTP.
+- [x] API: لاعبون، مهام تحليل، تعيين مسار، ملف لاعب.
+- [x] واجهات ويب عربية RTL.
+- [x] migration لـ `analysis_job` و`session_track` وربط `video_clip` باللاعب.
+- [x] اختبارات: 123 Python + 2 API + 59 domain.
+
+## 7. القيود الحالية (الخطوة التالية)
+
+| القيد | الأثر | الحل |
+|---|---|---|
+| التخزين في الذاكرة | فقدان المهام عند إعادة التشغيل | Postgres + Redis |
+| مسار محلي فقط | لا رفع من المتصفح | MinIO presigned upload |
+| لا قراءة لرقم القميص | تعيين يدوي لكل مسار | OCR + تأكيد يدوي |
+| اللقطات بترميز mp4v | توافق محدود في بعض المتصفحات | ffmpeg → H.264 |
+| لا مصادقة/صلاحيات | غير صالح للإنتاج | Keycloak + RBAC |
+| لا معايرة homography | دقة سرعة/مسافة محدودة | شاشة معايرة 4 نقاط |
+| مهمة واحدة لكل عملية | لا تعدد كاميرات | طابور + workers |
+
+---
+
+## 8. اختبار سريع بدون نموذج ML
+
+```bash
+cd services/vision
+.venv\Scripts\python -m pytest tests/test_service.py tests/test_contract.py tests/test_clips.py -q
+```
+
+هذه الاختبارات تغطي: العقد، دورة حياة المهمة، قصّ اللقطات على فيديو حقيقي،
+وواجهات HTTP — دون الحاجة إلى YOLO.

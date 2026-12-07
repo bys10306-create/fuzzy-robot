@@ -25,6 +25,9 @@
     "paths": {
       "@/*": [
         "./src/*"
+      ],
+      "@faa/contracts": [
+        "../../libs/contracts/src/index.ts"
       ]
     }
   },

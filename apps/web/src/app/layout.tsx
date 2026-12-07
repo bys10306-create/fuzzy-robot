@@ -11,7 +11,20 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="ar" dir="rtl">
-      <body>{children}</body>
+      <body>
+        <header className="topbar">
+          <a className="brand" href="/">
+            <span className="brand-dot" />
+            محلل الأكاديمية
+          </a>
+          <nav className="nav">
+            <a href="/players">اللاعبون</a>
+            <a href="/analysis">تحليل جديد</a>
+            <a href="/analysis">التقارير</a>
+          </nav>
+        </header>
+        {children}
+      </body>
     </html>
   );
 }

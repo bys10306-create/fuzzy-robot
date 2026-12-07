@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "tsx watch src/main.ts",
     "start": "node dist/main.js",
+    "prebuild": "corepack pnpm --filter @faa/contracts build",
     "build": "tsc -p tsconfig.build.json",
+    "prelint": "corepack pnpm --filter @faa/contracts build",
     "lint": "tsc --noEmit",
     "test": "vitest run --passWithNoTests"
   },

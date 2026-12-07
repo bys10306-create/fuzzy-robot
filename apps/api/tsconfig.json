@@ -9,7 +9,11 @@
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true,
     "types": ["node"],
-    "noEmit": false
+    "noEmit": false,
+    "baseUrl": "../..",
+    "paths": {
+      "@faa/contracts": ["libs/contracts/dist/index.d.ts"]
+    }
   },
   "include": ["src/**/*.ts"],
   "exclude": ["src/**/*.spec.ts", "src/**/*.test.ts"]

@@ -1,0 +1,174 @@
+import {
+  BadRequestException,
+  Body,
+  ConflictException,
+  Controller,
+  Get,
+  NotFoundException,
+  Param,
+  Post,
+  Query,
+} from '@nestjs/common';
+import { AnalysisStore, type AnalysisJobRecord } from './analysis.store';
+import { VisionClient } from './vision.client';
+import { PlayersStore } from '../players/players.store';
+
+interface CreateJobBody {
+  academyId?: string;
+  videoPath?: string;
+  cameraId?: string;
+  assignments?: Record<
+    string,
+    { playerId?: string; jerseyNumber?: number; jerseyConfidence?: number }
+  >;
+  extractClips?: boolean;
+}
+
+interface AssignBody {
+  playerId?: string;
+  jerseyNumber?: number;
+}
+
+@Controller('analysis-jobs')
+export class AnalysisController {
+  constructor(
+    private readonly store: AnalysisStore,
+    private readonly vision: VisionClient,
+    private readonly players: PlayersStore,
+  ) {}
+
+  @Post()
+  async create(@Body() body: CreateJobBody) {
+    if (!body.academyId || !body.videoPath) {
+      throw new BadRequestException('academyId و videoPath مطلوبان');
+    }
+
+    const job = this.store.create({
+      academyId: body.academyId,
+      videoPath: body.videoPath,
+      cameraId: body.cameraId,
+    });
+
+    try {
+      await this.vision.start({
+        jobId: job.id,
+        academyId: job.academyId,
+        videoPath: job.videoPath,
+        cameraId: job.cameraId,
+        assignments: body.assignments,
+        extractClips: body.extractClips ?? true,
+      });
+    } catch (error) {
+      this.store.update(job.id, {
+        status: 'failed',
+        error: (error as Error).message,
+      });
+      throw error;
+    }
+
+    return { job: this.publicJob(this.store.get(job.id) ?? job) };
+  }
+
+  @Get()
+  list(@Query('academyId') academyId?: string) {
+    return {
+      jobs: this.store.list(academyId).map((job) => this.publicJob(job)),
+    };
+  }
+
+  @Get(':id')
+  async get(@Param('id') id: string) {
+    const job = await this.refresh(id);
+    return { job: this.publicJob(job) };
+  }
+
+  @Get(':id/result')
+  async result(@Param('id') id: string) {
+    const job = await this.refresh(id);
+    if (job.status === 'failed') {
+      throw new ConflictException(job.error ?? 'فشل التحليل');
+    }
+    if (job.status !== 'done' || !job.result) {
+      throw new ConflictException(`المهمة بحالة: ${job.status}`);
+    }
+    return { result: job.result };
+  }
+
+  @Post(':id/tracks/:trackId/assign')
+  assign(
+    @Param('id') id: string,
+    @Param('trackId') trackIdParam: string,
+    @Body() body: AssignBody,
+  ) {
+    const job = this.store.get(id);
+    if (!job) {
+      throw new NotFoundException(`المهمة غير موجودة: ${id}`);
+    }
+    if (!job.result) {
+      throw new ConflictException('نتيجة التحليل غير جاهزة بعد');
+    }
+
+    const trackId = Number(trackIdParam);
+    if (!Number.isInteger(trackId)) {
+      throw new BadRequestException('trackId غير صالح');
+    }
+
+    const player = this.players.get(body.playerId ?? '');
+    const track = job.result.players.find((p) => p.trackId === trackId);
+    if (!track) {
+      throw new NotFoundException(`المسار غير موجود في النتيجة: ${trackId}`);
+    }
+
+    track.playerId = player.id;
+    track.jerseyNumber = player.jerseyNumber;
+    track.jerseyConfidence = 1;
+    for (const clip of job.result.clips) {
+      if (clip.trackId === trackId) {
+        clip.playerId = player.id;
+      }
+    }
+    this.store.update(id, { result: job.result });
+
+    return { result: job.result };
+  }
+
+  private async refresh(id: string): Promise<AnalysisJobRecord> {
+    const job = this.store.get(id);
+    if (!job) {
+      throw new NotFoundException(`المهمة غير موجودة: ${id}`);
+    }
+    if (['done', 'failed', 'cancelled'].includes(job.status)) {
+      return job;
+    }
+
+    const status = await this.vision.status(id);
+    this.store.update(id, {
+      status: status.status,
+      progress: status.progress,
+      error: status.error ?? undefined,
+    });
+
+    if (status.status === 'done' && !job.result) {
+      const result = await this.vision.result(id);
+      this.store.update(id, { result });
+    }
+
+    return this.store.get(id) ?? job;
+  }
+
+  private publicJob(job: AnalysisJobRecord) {
+    return {
+      id: job.id,
+      academyId: job.academyId,
+      videoPath: job.videoPath,
+      cameraId: job.cameraId,
+      status: job.status,
+      progress: job.progress,
+      error: job.error,
+      createdAt: job.createdAt,
+      updatedAt: job.updatedAt,
+      playerCount: job.result?.players.length ?? 0,
+      clipCount: job.result?.clips.length ?? 0,
+    };
+  }
+}
