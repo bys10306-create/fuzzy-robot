@@ -297,17 +297,25 @@ API → SSE/WebSocket → Web
 
 **الهدف:** أي مطور يستطيع تشغيل كل شيء بأمر واحد، والاختبارات خضراء.
 
-- [ ] إصلاح `football-academy-analyzer/README.md` (استعادة التوثيق).
-- [ ] `git init` + `.gitattributes` + إزالة `dist/` و`tsbuildinfo` و`node_modules` من التتبّع.
-- [ ] إضافة `pnpm-workspace.yaml` و`apps/*/project.json` و`libs/*/project.json`.
-- [ ] تثبيت pnpm عبر `corepack enable` ثم `pnpm install` من الجذر.
-- [ ] حذف `node_modules` التالفة وإعادة التثبيت النظيف.
-- [ ] إضافة Dockerfiles: `apps/api`, `apps/web`, `services/vision`.
-- [ ] إضافة `docker compose` تطويري يشغّل API + Web + Postgres + Redis + MinIO.
-- [ ] إنشاء `.venv` بايثون + `requirements.lock` أو `uv.lock` + تثبيت `opencv-python` وإصلاح الاختبار الفاشل.
-- [ ] إضافة GitHub Actions: `pytest`, `vitest`, `tsc`, `lint`, بناء Docker.
-- [ ] إضافة `Makefile` أو `justfile` بأوامر: `dev`, `test`, `lint`, `up`, `down`.
-- [ ] توثيق `docs/SETUP.md` بمتطلبات Windows/Linux.
+- [x] إصلاح `football-academy-analyzer/README.md` (استعادة التوثيق).
+- [x] `git init` + `.gitattributes` + إزالة `dist/` و`tsbuildinfo` و`node_modules` من التتبّع.
+- [x] إضافة `pnpm-workspace.yaml` و`apps/*/project.json` و`libs/*/project.json`.
+- [x] تثبيت pnpm عبر `corepack enable` ثم `pnpm install` من الجذر.
+- [x] حذف `node_modules` التالفة وإعادة التثبيت النظيف.
+- [x] إضافة Dockerfiles: `apps/api`, `apps/web`, `services/vision`.
+- [x] إضافة `docker compose` تطويري يشغّل API + Web + Postgres + Redis + MinIO.
+- [x] إنشاء `.venv` بايثون + `requirements-test.lock` + تثبيت `opencv-python` وإصلاح الاختبار الفاشل.
+- [x] إضافة GitHub Actions: `pytest`, `vitest`, `tsc`, `lint`, بناء Docker.
+- [x] إضافة `Makefile` بأوامر: `dev`, `test`, `lint`, `up`, `down`.
+- [x] توثيق `docs/SETUP.md` بمتطلبات Windows/Linux.
+
+**حالة التنفيذ (2026-12-07):** مكتملة. النتائج المتحققة:
+
+- JS/TS: 59 اختبار مجال ناجح، وفحص أنواع وبناء API/Web ناجح.
+- Python: **113 اختبارًا ناجحًا**، و`ruff` نظيف.
+- API: `/health` يعيد 200، وWeb: الصفحة الرئيسية RTL و`/api/health` يعيد 200.
+- Git: مستودع `main` مع أول commit.
+- متبقٍّ للتحقق لاحقًا: `docker compose up` (Docker غير مثبّت على جهاز التطوير الحالي).
 
 **معيار القبول:**
 - `pnpm test` و`pytest` يمرّان بالكامل.
