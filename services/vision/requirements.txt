@@ -1,0 +1,18 @@
+# الرؤية الحاسوبية والمعالجة
+opencv-python>=4.9
+numpy>=1.26
+ultralytics>=8.1        # YOLOv8 للكشف وتقدير الوضعية (pose)
+
+# الاتصال بالكاميرات
+onvif-zeep>=0.2.12      # اكتشاف/التحكم بكاميرات ONVIF (RTSP عبر OpenCV)
+
+# الإعدادات والأنواع
+pyyaml>=6.0
+pydantic>=2.6
+
+# لوحة التحكم و API
+fastapi>=0.110
+uvicorn[standard]>=0.29
+
+# الاختبارات
+pytest>=8.0

@@ -1,0 +1,62 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+.pnpm-debug.log*
+
+# Builds
+dist/
+build/
+coverage/
+.next/
+out/
+.turbo/
+.nx/
+*.tsbuildinfo
+
+# Env
+.env
+.env.local
+.env.*.local
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Runtime data
+*.pid
+*.seed
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+venv/
+*.egg-info/
+
+# Python app runtime data (large / generated)
+services/vision/data/
+services/vision/config/config.yaml
+services/vision/*.pt
+services/vision/*.onnx
+services/vision/.pytest_cache/
+
+# Data volumes (local docker)
+*.dump
+pgdata/
+
+# Certificates
+*.pem
+*.key
+*.crt

@@ -1,0 +1,20 @@
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: true
+  - name: PostgreSQL
+    type: postgres
+    access: proxy
+    url: postgres:5432
+    database: football_academy
+    user: faa_user
+    secureJsonData:
+      password: faa_dev_password
+    jsonData:
+      sslmode: disable
+    editable: true

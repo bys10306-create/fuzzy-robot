@@ -1,0 +1,106 @@
+{
+  "realm": "football-academy",
+  "enabled": true,
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "resetPasswordAllowed": true,
+  "rememberMe": true,
+  "sslRequired": "none",
+  "accessTokenLifespan": 1800,
+  "accessCodeLifespan": 300,
+  "roles": {
+    "realm": [
+      { "name": "admin", "description": "Full platform access" },
+      { "name": "coach", "description": "Team coach" },
+      { "name": "analyst", "description": "Performance analyst" },
+      { "name": "medical", "description": "Medical/physio staff" },
+      { "name": "scout", "description": "Scouting role" },
+      { "name": "player", "description": "Player self-view" },
+      { "name": "parent", "description": "Parent limited view" }
+    ],
+    "client": {
+      "faa-api": [
+        { "name": "academy:read" },
+        { "name": "academy:write" },
+        { "name": "player:read" },
+        { "name": "player:write" },
+        { "name": "medical:read" },
+        { "name": "medical:write" },
+        { "name": "report:generate" },
+        { "name": "report:export" },
+        { "name": "video:upload" },
+        { "name": "video:read" },
+        { "name": "settings:admin" }
+      ]
+    }
+  },
+  "clients": [
+    {
+      "clientId": "faa-web",
+      "name": "Football Academy Analyzer Web",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "redirectUris": ["http://localhost:3000/*"],
+      "webOrigins": ["http://localhost:3000"],
+      "protocol": "openid-connect"
+    },
+    {
+      "clientId": "faa-api",
+      "name": "Football Academy Analyzer API",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "faa-api-secret",
+      "serviceAccountsEnabled": false,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "protocol": "openid-connect"
+    },
+    {
+      "clientId": "faa-mobile",
+      "name": "Football Academy Analyzer Mobile (PWA)",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "redirectUris": ["http://localhost:3000/*", "com.faa.app://callback"],
+      "protocol": "openid-connect"
+    }
+  ],
+  "users": [
+    {
+      "username": "admin",
+      "enabled": true,
+      "email": "admin@futurestars.example",
+      "firstName": "System",
+      "lastName": "Admin",
+      "emailVerified": true,
+      "credentials": [{ "type": "password", "value": "admin123", "temporary": false }],
+      "realmRoles": ["admin"]
+    },
+    {
+      "username": "coach1",
+      "enabled": true,
+      "email": "coach1@futurestars.example",
+      "firstName": "Coach",
+      "lastName": "One",
+      "emailVerified": true,
+      "credentials": [{ "type": "password", "value": "coach123", "temporary": false }],
+      "realmRoles": ["coach"],
+      "clientRoles": { "faa-api": ["player:read", "report:generate"] }
+    },
+    {
+      "username": "analyst1",
+      "enabled": true,
+      "email": "analyst1@futurestars.example",
+      "firstName": "Analyst",
+      "lastName": "One",
+      "emailVerified": true,
+      "credentials": [{ "type": "password", "value": "analyst123", "temporary": false }],
+      "realmRoles": ["analyst"],
+      "clientRoles": { "faa-api": ["player:read", "medical:read", "report:generate", "report:export", "video:read"] }
+    }
+  ]
+}

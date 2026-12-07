@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022"],
+    "declaration": true,
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "sourceMap": true,
+    "baseUrl": ".",
+    "paths": {
+      "@faa/contracts": ["libs/contracts/src/index.ts"],
+      "@faa/core-db": ["libs/core-db/src/index.ts"],
+      "@faa/domain": ["libs/domain/src/index.ts"]
+    }
+  },
+  "exclude": ["node_modules", "tmp", "dist", ".next"]
+}

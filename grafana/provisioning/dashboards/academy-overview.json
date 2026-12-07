@@ -1,0 +1,90 @@
+{
+  "title": "Academy Overview",
+  "uid": "faa-academy-overview",
+  "version": 1,
+  "timezone": "browser",
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Active Players",
+      "gridPos": { "h": 4, "w": 4, "x": 0, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "postgres" },
+      "targets": [
+        {
+          "rawSql": "SELECT COUNT(*) AS players FROM player WHERE status = 'active';",
+          "format": "table"
+        }
+      ],
+      "options": { "colorMode": "value", "graphMode": "none", "justifyMode": "auto" }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Matches Played (Season)",
+      "gridPos": { "h": 4, "w": 4, "x": 4, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "postgres" },
+      "targets": [
+        {
+          "rawSql": "SELECT COUNT(*) AS matches FROM match WHERE season_id = (SELECT id FROM season WHERE is_current = TRUE LIMIT 1);",
+          "format": "table"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Active Injuries",
+      "gridPos": { "h": 4, "w": 4, "x": 8, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "postgres" },
+      "targets": [
+        {
+          "rawSql": "SELECT COUNT(*) AS injuries FROM injury WHERE return_date IS NULL;",
+          "format": "table"
+        }
+      ],
+      "options": { "colorMode": "value", "graphMode": "none", "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "orange", "value": 3 }, { "color": "red", "value": 6 } ] } }
+    },
+    {
+      "id": 4,
+      "type": "graph",
+      "title": "Training Load (Weekly Total)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "datasource": { "type": "postgres", "uid": "postgres" },
+      "targets": [
+        {
+          "rawSql": "SELECT date_trunc('week', t.started_at) AS time, SUM(tp.load) AS total_load FROM training_player tp JOIN training_session t ON t.id = tp.session_id GROUP BY 1 ORDER BY 1;",
+          "format": "time_series"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "graph",
+      "title": "Injuries by Month",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "datasource": { "type": "postgres", "uid": "postgres" },
+      "targets": [
+        {
+          "rawSql": "SELECT date_trunc('month', onset_date) AS time, COUNT(*) AS injuries FROM injury GROUP BY 1 ORDER BY 1;",
+          "format": "time_series"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "table",
+      "title": "Top Scorers",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 12 },
+      "datasource": { "type": "postgres", "uid": "postgres" },
+      "targets": [
+        {
+          "rawSql": "SELECT p.first_name || ' ' || p.last_name AS player, COUNT(me.*) AS goals FROM match_event me JOIN player p ON p.id = me.player_id WHERE me.event_type = 'shot' AND me.outcome = 'goal' GROUP BY 1 ORDER BY 2 DESC LIMIT 10;",
+          "format": "table"
+        }
+      ]
+    }
+  ],
+  "refresh": "30s",
+  "schemaVersion": 39
+}

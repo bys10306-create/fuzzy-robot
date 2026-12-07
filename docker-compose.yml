@@ -1,0 +1,213 @@
+name: football-academy-analyzer
+
+services:
+  # PostgreSQL with TimescaleDB extension
+  postgres:
+    image: timescale/timescaledb:latest-pg16
+    container_name: faa-postgres
+    environment:
+      POSTGRES_DB: football_academy
+      POSTGRES_USER: faa_user
+      # Never fall back to a known password: fail fast instead.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (copy .env.example)}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-sql:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U faa_user -d football_academy"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - faa-network
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+        reservations:
+          memory: 512M
+
+  # Redis for cache, sessions, queues
+  redis:
+    image: redis:7-alpine
+    container_name: faa-redis
+    command: redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy allkeys-lru
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - faa-network
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+        reservations:
+          memory: 256M
+
+  # MinIO for S3-compatible object storage (videos, documents, exports)
+  minio:
+    image: minio/minio:latest
+    container_name: faa-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?set MINIO_ROOT_USER in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD in .env}
+    ports:
+      - "9000:9000"   # API
+      - "9001:9001"   # Console
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - faa-network
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+        reservations:
+          memory: 256M
+
+  # Keycloak for authentication/authorization
+  keycloak:
+    image: quay.io/keycloak/keycloak:24.0
+    container_name: faa-keycloak
+    command: start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:?set KEYCLOAK_ADMIN in .env}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in .env}
+      # Keycloak owns a separate database (created by init-sql/00_databases.sql)
+      # so its tables never mix with application data.
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: faa_user
+      KC_DB_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      KC_HOSTNAME_STRICT: "false"
+      KC_HOSTNAME_STRICT_HTTPS: "false"
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY: "edge"
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./keycloak/realms:/opt/keycloak/data/import:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health/ready"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+    networks:
+      - faa-network
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+        reservations:
+          memory: 1G
+
+  # Mailhog for email testing in development
+  mailhog:
+    image: mailhog/mailhog:latest
+    container_name: faa-mailhog
+    ports:
+      - "1025:1025"  # SMTP
+      - "8025:8025"  # Web UI
+    networks:
+      - faa-network
+
+  # Grafana for dashboards (optional, for local observability)
+  grafana:
+    image: grafana/grafana:10.2
+    container_name: faa-grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_INSTALL_PLUGINS: grafana-piechart-panel
+    ports:
+      # 3001 is reserved for the web app; Grafana uses 3002.
+      - "${GRAFANA_PORT:-3002}:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - faa-network
+
+  # Prometheus for metrics collection (optional)
+  prometheus:
+    image: prom/prometheus:v2.48
+    container_name: faa-prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.enable-lifecycle'
+    ports:
+      - "9090:9090"
+    volumes:
+      - prometheus_data:/prometheus
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    networks:
+      - faa-network
+
+  # ================================================================
+  # go2rtc - CCTV camera hub (RTSP/ONVIF -> WebRTC/HLS browser viewing)
+  # Lets the academy plug in ordinary surveillance cameras (Hikvision,
+  # Dahua, Reolink, TP-Link, Amcrest...) instead of buying proprietary
+  # hardware (Veo/PlaySight). Config is generated from the camera DB via
+  # the app's "camera gateway" service, then mounted here.
+  # ================================================================
+  camera-hub:
+    image: alexxit/go2rtc:latest
+    container_name: faa-camera-hub
+    restart: unless-stopped
+    environment:
+      TZ: "${TZ:-Asia/Riyadh}"
+    # Config file is mounted read-write so the gateway can regenerate it;
+    # hot-reload is enabled via `-reload` flag.
+    command: -config:camera-config.yml -reload
+    ports:
+      - "1984:1984"   # API + HLS (view the live grid)
+      - "8555:8555"   # WebRTC (sub-second latency streams)
+      - "8555:8555/udp"
+    volumes:
+      - ./camera-config.yml:/camera-config.yml:rw
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://localhost:1984/api/streams"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - faa-network
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 128M
+
+volumes:
+  postgres_data:
+  redis_data:
+  minio_data:
+  grafana_data:
+  prometheus_data:
+
+networks:
+  faa-network:
+    driver: bridge
+    name: faa-network

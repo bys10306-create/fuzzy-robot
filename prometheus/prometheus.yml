@@ -1,0 +1,32 @@
+# Prometheus configuration
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+
+  # Backend API metrics (prom-client / NestJS)
+  - job_name: 'faa-api'
+    metrics_path: '/metrics'
+    static_configs:
+      - targets: ['host.docker.internal:3001']
+
+  # Analytics worker metrics
+  - job_name: 'faa-analytics'
+    metrics_path: '/metrics'
+    static_configs:
+      - targets: ['host.docker.internal:8000']
+
+  # PostgreSQL metrics via postgres_exporter
+  - job_name: 'postgres'
+    metrics_path: '/metrics'
+    static_configs:
+      - targets: ['host.docker.internal:9187']
+
+  # Node exporter for infra metrics
+  - job_name: 'node'
+    static_configs:
+      - targets: ['host.docker.internal:9100']

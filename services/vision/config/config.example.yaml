@@ -1,0 +1,31 @@
+# نسخة هذا الملف إلى config/config.yaml وعدّل القيم حسب أكاديميتك.
+
+cameras:
+  - id: cam-1
+    name: "الملعب A - الشمال"
+    rtsp_url: "rtsp://user:pass@192.168.1.50:554/Streaming/Channels/101"
+    fps: 25
+    # معايرة تحويل البكسل إلى متر (للسرعة والمسافة). الأدق هو homography لاحقاً.
+    pixels_per_meter: 30
+
+vision:
+  detector_model: "yolov8n.pt"        # كشف الأشخاص
+  pose_model: "yolov8n-pose.pt"       # مفاصل الجسم (17 نقطة)
+  device: "cpu"                        # أو "cuda" عند توفّر GPU
+  confidence: 0.35
+
+analytics:
+  smoothing_window: 5                  # تنعيم السرعة عبر عدة إطارات
+  possession_max_distance_px: 80       # أقصى مسافة لاعب-كرة لاعتباره حائزاً
+
+injury:
+  knee_valgus_deg: 15.0                # زاوية اصطفاف الركبة الخطرة
+  sprint_speed_mps: 7.0                # عتبة السرعة العالية
+  high_load_sprints_per_min: 4         # كثافة سبرنتات تشير لحمل زائد
+
+dashboard:
+  host: "0.0.0.0"
+  port: 8000
+
+logging:
+  level: "INFO"

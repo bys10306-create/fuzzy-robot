@@ -1,0 +1,10 @@
+# Runtime dependencies for the vision service container.
+# The ML stack (ultralytics + torch) is added in Phase 1 when the worker
+# consumes analysis jobs. Keeping it out now keeps the Phase 0 image small
+# and the CI build fast.
+fastapi>=0.110
+uvicorn[standard]>=0.29
+pydantic>=2.6
+numpy>=1.26
+opencv-python-headless>=4.9
+pyyaml>=6.0

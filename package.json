@@ -1,0 +1,35 @@
+{
+  "name": "football-academy-analyzer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Football Academy Analyzer - performance analysis platform for football academies",
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=20.9.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @faa/api --filter @faa/web dev",
+    "dev:api": "pnpm --filter @faa/api dev",
+    "dev:web": "pnpm --filter @faa/web dev",
+    "build": "pnpm -r --if-present build",
+    "test": "pnpm -r --if-present test",
+    "lint": "pnpm -r --if-present lint",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "clean": "nx reset",
+    "infra:up": "docker compose up -d",
+    "infra:down": "docker compose down",
+    "infra:logs": "docker compose logs -f",
+    "apps:up": "docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build",
+    "apps:down": "docker compose -f docker-compose.yml -f docker-compose.dev.yml down",
+    "db:init": "docker compose exec postgres psql -U faa_user -d football_academy -f /docker-entrypoint-initdb.d/01_schema.sql",
+    "vision:test": "python -m pytest services/vision/tests -q",
+    "vision:serve": "python services/vision/service.py"
+  },
+  "devDependencies": {
+    "nx": "24.1.1",
+    "prettier": "3.10.2",
+    "typescript": "5.9.3"
+  }
+}
