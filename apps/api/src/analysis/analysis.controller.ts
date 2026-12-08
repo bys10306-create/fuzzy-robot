@@ -11,13 +11,19 @@ import {
   Query,
 } from '@nestjs/common';
 import { AnalysisStore, type AnalysisJobRecord } from './analysis.store';
-import { VisionClient } from './vision.client';
+import { VisionClient, type StartVisionJobInput } from './vision.client';
 import { PlayersStore } from '../players/players.store';
 import { RequirePermissions } from '../auth/permissions.decorator';
 import type { VisionSessionResult } from '@faa/contracts';
 
 /** أدنى ثقة OCR لقبول الربط التلقائي بين المسار واللاعب. */
 const AUTO_ASSIGN_MIN_CONFIDENCE = 0.7;
+
+interface CalibrationBody {
+  pointsPx?: [number, number][];
+  pitchLengthM?: number;
+  pitchWidthM?: number;
+}
 
 interface CreateJobBody {
   academyId?: string;
@@ -29,6 +35,7 @@ interface CreateJobBody {
   >;
   extractClips?: boolean;
   jerseyOcr?: boolean;
+  calibration?: CalibrationBody;
 }
 
 interface AssignBody {
@@ -50,6 +57,7 @@ export class AnalysisController {
     if (!body.academyId || !body.videoPath) {
       throw new BadRequestException('academyId و videoPath مطلوبان');
     }
+    const calibration = this.normalizeCalibration(body.calibration);
 
     const job = await this.store.create({
       academyId: body.academyId,
@@ -66,6 +74,7 @@ export class AnalysisController {
         assignments: body.assignments,
         extractClips: body.extractClips ?? true,
         jerseyOcr: body.jerseyOcr ?? false,
+        calibration,
       });
     } catch (error) {
       await this.store.update(job.id, {
@@ -145,8 +154,39 @@ export class AnalysisController {
     return { result: job.result };
   }
 
-  private async refresh(id: string): Promise<AnalysisJobRecord> {
-    const job = await this.store.get(id);
+  /** يتحقق من نقاط معايرة الملعب ويطبّعها قبل إرسالها لخدمة الرؤية. */
+  private normalizeCalibration(
+    input: CalibrationBody | undefined,
+  ): StartVisionJobInput['calibration'] {
+    if (!input) return undefined;
+    const points = input.pointsPx;
+    const validPoints =
+      Array.isArray(points) &&
+      points.length === 4 &&
+      points.every(
+        (point) =>
+          Array.isArray(point) &&
+          point.length === 2 &&
+          point.every((value) => Number.isFinite(Number(value))),
+      );
+    if (!validPoints) {
+      throw new BadRequestException(
+        'calibration.pointsPx يجب أن تكون 4 نقاط [x, y] رقمية',
+      );
+    }
+    const pitchLengthM = Number(input.pitchLengthM ?? 105);
+    const pitchWidthM = Number(input.pitchWidthM ?? 68);
+    if (!(pitchLengthM > 0) || !(pitchWidthM > 0)) {
+      throw new BadRequestException('أبعاد الملعب يجب أن تكون موجبة');
+    }
+    return {
+      pointsPx: points.map(([x, y]) => [Number(x), Number(y)]),
+      pitchLengthM,
+      pitchWidthM,
+    };
+  }
+
+  private async refresh(id: string): Promise<AnalysisJobRecord> {    const job = await this.store.get(id);
     if (!job) {
       throw new NotFoundException(`المهمة غير موجودة: ${id}`);
     }

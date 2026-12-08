@@ -19,6 +19,11 @@ export interface StartVisionJobInput {
   >;
   extractClips?: boolean;
   jerseyOcr?: boolean;
+  calibration?: {
+    pointsPx: [number, number][];
+    pitchLengthM: number;
+    pitchWidthM: number;
+  };
 }
 
 @Injectable()
@@ -36,6 +41,7 @@ export class VisionClient {
         assignments: input.assignments ?? {},
         extractClips: input.extractClips ?? true,
         jerseyOcr: input.jerseyOcr ?? false,
+        calibration: input.calibration,
       }),
     });
   }

@@ -4,7 +4,7 @@ import { AnalysisController } from './analysis.controller';
 import { AnalysisStore } from './analysis.store';
 import { PlayersStore } from '../players/players.store';
 import { PgDatabase } from '../db/database';
-import type { VisionClient } from './vision.client';
+import type { StartVisionJobInput, VisionClient } from './vision.client';
 
 // اختبارات وحدة: نجبر وضع الذاكرة بغض النظر عن بيئة التشغيل.
 delete process.env.DATABASE_URL;
@@ -63,7 +63,9 @@ const sampleResult: VisionSessionResult = {
 };
 
 class FakeVision {
-  async start() {
+  started?: StartVisionJobInput;
+  async start(input: StartVisionJobInput) {
+    this.started = input;
     return { jobId: 'job-1', status: 'queued' as const, progress: 0 };
   }
   async status(jobId: string) {
@@ -136,6 +138,48 @@ describe('AnalysisController (recorded MVP)', () => {
   it('rejects a job without academyId or videoPath', async () => {
     const { controller } = buildController();
     await expect(controller.create({ academyId: '', videoPath: '' })).rejects.toThrow();
+  });
+
+  it('forwards a valid pitch calibration to the vision service', async () => {
+    const vision = new FakeVision();
+    const { controller } = buildController(vision as unknown as VisionClient);
+
+    await controller.create({
+      academyId: 'acad-1',
+      videoPath: 'data/soccer.mp4',
+      calibration: {
+        pointsPx: [
+          [0, 0],
+          [100, 0],
+          [100, 50],
+          [0, 50],
+        ],
+        pitchLengthM: 100,
+        pitchWidthM: 50,
+      },
+    });
+
+    expect(vision.started?.calibration).toEqual({
+      pointsPx: [
+        [0, 0],
+        [100, 0],
+        [100, 50],
+        [0, 50],
+      ],
+      pitchLengthM: 100,
+      pitchWidthM: 50,
+    });
+  });
+
+  it('rejects an incomplete pitch calibration', async () => {
+    const { controller } = buildController();
+    await expect(
+      controller.create({
+        academyId: 'acad-1',
+        videoPath: 'data/soccer.mp4',
+        calibration: { pointsPx: [[0, 0]] as [number, number][] },
+      }),
+    ).rejects.toThrow(/pointsPx/);
   });
 
   it('auto-assigns a track from its OCR jersey number', async () => {

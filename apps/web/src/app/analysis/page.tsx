@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { VisionSessionResult } from '@faa/contracts';
 import {
   apiFetch,
@@ -11,6 +11,12 @@ import {
   type AnalysisJob,
   type Player,
 } from '@/lib/api';
+import {
+  CALIBRATION_ORDER_HINT,
+  buildCalibration,
+  toVideoPoint,
+  type CalibrationPoint,
+} from '@/lib/calibration';
 
 const TERMINAL = new Set(['done', 'failed', 'cancelled']);
 
@@ -27,6 +33,28 @@ export default function AnalysisPage() {
   const [error, setError] = useState('');
   const [starting, setStarting] = useState(false);
   const [uploading, setUploading] = useState(false);
+
+  // معايرة الملعب: 4 نقاط على معاينة الفيديو المحلي.
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  const [videoSize, setVideoSize] = useState<{ width: number; height: number } | null>(null);
+  const [points, setPoints] = useState<CalibrationPoint[]>([]);
+  const [pitchLength, setPitchLength] = useState('105');
+  const [pitchWidth, setPitchWidth] = useState('68');
+
+  useEffect(() => {
+    if (!file) {
+      setVideoUrl(null);
+      setVideoSize(null);
+      setPoints([]);
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    setVideoUrl(url);
+    setVideoSize(null);
+    setPoints([]);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
 
   useEffect(() => {
     apiFetch<{ players: Player[] }>(
@@ -67,6 +95,15 @@ export default function AnalysisPage() {
     event.preventDefault();
     setError('');
     setResult(null);
+    if (points.length > 0 && points.length !== 4) {
+      setError('أكمل 4 نقاط للمعايرة أو أعد تعيينها.');
+      return;
+    }
+    const calibration = buildCalibration(
+      points,
+      Number(pitchLength),
+      Number(pitchWidth),
+    );
     setStarting(true);
     try {
       let path = videoPath;
@@ -78,7 +115,13 @@ export default function AnalysisPage() {
       }
       const data = await apiFetch<{ job: AnalysisJob }>('/analysis-jobs', {
         method: 'POST',
-        body: JSON.stringify({ academyId, videoPath: path, extractClips, jerseyOcr }),
+        body: JSON.stringify({
+          academyId,
+          videoPath: path,
+          extractClips,
+          jerseyOcr,
+          calibration,
+        }),
       });
       setJob(data.job);
     } catch (err) {
@@ -87,6 +130,20 @@ export default function AnalysisPage() {
       setUploading(false);
       setStarting(false);
     }
+  }
+
+  function handleVideoClick(event: React.MouseEvent<HTMLVideoElement>) {
+    const video = videoRef.current;
+    if (!video || !videoSize || points.length >= 4) return;
+    const rect = video.getBoundingClientRect();
+    const point = toVideoPoint(
+      event.clientX,
+      event.clientY,
+      rect,
+      videoSize.width,
+      videoSize.height,
+    );
+    setPoints((current) => [...current, point]);
   }
 
   async function assign(trackId: number, playerId: string) {
@@ -153,6 +210,82 @@ export default function AnalysisPage() {
               />
             </div>
           </div>
+
+          {file && videoUrl && (
+            <div className="calibration-block">
+              <h3>معايرة الملعب (اختياري)</h3>
+              <p className="muted">
+                انقر أربع زوايا أرضية للملعب على الفيديو بالترتيب الدائري. تتحسّن
+                دقة السرعة والمسافة عند المعايرة.
+              </p>
+              <ol className="hint-list">
+                {CALIBRATION_ORDER_HINT.map((hint) => (
+                  <li key={hint}>{hint}</li>
+                ))}
+              </ol>
+              <div className="video-wrap">
+                <video
+                  ref={videoRef}
+                  src={videoUrl}
+                  controls
+                  muted
+                  playsInline
+                  onLoadedMetadata={(e) =>
+                    setVideoSize({
+                      width: e.currentTarget.videoWidth,
+                      height: e.currentTarget.videoHeight,
+                    })
+                  }
+                  onClick={handleVideoClick}
+                />
+                {videoSize &&
+                  points.map((point, index) => (
+                    <span
+                      key={`${point.x}-${point.y}-${index}`}
+                      className="point-marker"
+                      style={{
+                        left: `${(point.x / videoSize.width) * 100}%`,
+                        top: `${(point.y / videoSize.height) * 100}%`,
+                      }}
+                    >
+                      {index + 1}
+                    </span>
+                  ))}
+              </div>
+              <div className="form-grid">
+                <div className="field">
+                  <label htmlFor="pitchLength">طول الملعب (م)</label>
+                  <input
+                    id="pitchLength"
+                    type="number"
+                    min={1}
+                    value={pitchLength}
+                    onChange={(e) => setPitchLength(e.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="pitchWidth">عرض الملعب (م)</label>
+                  <input
+                    id="pitchWidth"
+                    type="number"
+                    min={1}
+                    value={pitchWidth}
+                    onChange={(e) => setPitchWidth(e.target.value)}
+                  />
+                </div>
+                <div className="field" style={{ justifyContent: 'end' }}>
+                  <button
+                    type="button"
+                    className="button"
+                    onClick={() => setPoints([])}
+                  >
+                    إعادة النقاط ({points.length}/4)
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
           <div className="form-actions">
             <label className="muted" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
               <input

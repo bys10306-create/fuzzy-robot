@@ -229,6 +229,57 @@ a {
   text-decoration: underline;
 }
 
+/* --- Pitch calibration over a local video preview --- */
+.calibration-block {
+  margin: 18px 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel-2);
+}
+
+.calibration-block h3 {
+  margin: 0 0 6px;
+}
+
+.hint-list {
+  margin: 8px 0 14px;
+  padding-inline-start: 20px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.video-wrap {
+  position: relative;
+  margin-bottom: 14px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #000;
+}
+
+.video-wrap video {
+  display: block;
+  width: 100%;
+  height: auto;
+  cursor: crosshair;
+}
+
+.point-marker {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #04120b;
+  font-size: 13px;
+  font-weight: 700;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  box-shadow: 0 0 0 3px rgba(53, 208, 127, 0.35);
+}
+
 /* --- Cards & links --- */
 .card-link {
   display: inline-block;
