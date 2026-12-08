@@ -6,12 +6,19 @@ import {
   apiFetch,
   clipUrl,
   thumbnailUrl,
+  type InjuryRecord,
   type LoadRecord,
   type Player,
   type PlayerSession,
   type PlayerSummary,
 } from '@/lib/api';
 import { scaleSeries, toPolyline } from '@/lib/chart';
+import {
+  daysOut,
+  RTP_STAGE_LABELS,
+  SEVERITY_LABELS,
+  summarizeInjuries,
+} from '@/lib/injuries';
 import { buildLoadRisk } from '@/lib/loads';
 
 function signed(value: number, digits = 1): string {
@@ -30,6 +37,13 @@ export default function PlayerFilePage() {
   const [loadRpe, setLoadRpe] = useState('5');
   const [loadMinutes, setLoadMinutes] = useState('60');
   const [loadMessage, setLoadMessage] = useState('');
+  const [injuries, setInjuries] = useState<InjuryRecord[]>([]);
+  const [injuryDate, setInjuryDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [injuryDiagnosis, setInjuryDiagnosis] = useState('');
+  const [injuryLocation, setInjuryLocation] = useState('');
+  const [injurySeverity, setInjurySeverity] = useState('moderate');
+  const [injuryExpectedReturn, setInjuryExpectedReturn] = useState('');
+  const [injuryMessage, setInjuryMessage] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
 
@@ -37,16 +51,19 @@ export default function PlayerFilePage() {
     async function load() {
       setLoading(true);
       try {
-        const [playerData, analysisData, summaryData, loadsData] = await Promise.all([
-          apiFetch<{ player: Player }>(`/players/${id}`),
-          apiFetch<{ sessions: PlayerSession[] }>(`/players/${id}/analysis`),
-          apiFetch<PlayerSummary>(`/players/${id}/summary`),
-          apiFetch<{ loads: LoadRecord[] }>(`/players/${id}/loads`),
-        ]);
+        const [playerData, analysisData, summaryData, loadsData, injuriesData] =
+          await Promise.all([
+            apiFetch<{ player: Player }>(`/players/${id}`),
+            apiFetch<{ sessions: PlayerSession[] }>(`/players/${id}/analysis`),
+            apiFetch<PlayerSummary>(`/players/${id}/summary`),
+            apiFetch<{ loads: LoadRecord[] }>(`/players/${id}/loads`),
+            apiFetch<{ injuries: InjuryRecord[] }>(`/players/${id}/injuries`),
+          ]);
         setPlayer(playerData.player);
         setSessions(analysisData.sessions);
         setSummary(summaryData);
         setLoads(loadsData.loads);
+        setInjuries(injuriesData.injuries);
       } catch (err) {
         setError((err as Error).message);
       } finally {
@@ -57,9 +74,9 @@ export default function PlayerFilePage() {
   }, [id]);
 
   const risk = useMemo(() => buildLoadRisk(loads, id), [loads, id]);
+  const injuryOverview = useMemo(() => summarizeInjuries(injuries), [injuries]);
 
-  async function addLoad(event: React.FormEvent) {
-    event.preventDefault();
+  async function addLoad(event: React.FormEvent) {    event.preventDefault();
     if (!player) return;
     setLoadMessage('');
     try {
@@ -76,6 +93,51 @@ export default function PlayerFilePage() {
       setLoadMessage('أُضيف الحمل.');
     } catch (err) {
       setLoadMessage((err as Error).message);
+    }
+  }
+
+  async function addInjury(event: React.FormEvent) {
+    event.preventDefault();
+    if (!player) return;
+    setInjuryMessage('');
+    try {
+      const data = await apiFetch<{ injury: InjuryRecord }>(
+        `/players/${id}/injuries`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            academyId: player.academyId,
+            diagnosis: injuryDiagnosis,
+            onsetDate: injuryDate,
+            bodyLocation: injuryLocation || undefined,
+            severity: injurySeverity,
+            expectedReturnDate: injuryExpectedReturn || undefined,
+          }),
+        },
+      );
+      setInjuries((current) => [data.injury, ...current]);
+      setInjuryDiagnosis('');
+      setInjuryMessage('أُضيفت الإصابة.');
+    } catch (err) {
+      setInjuryMessage((err as Error).message);
+    }
+  }
+
+  async function updateInjury(
+    injuryId: string,
+    patch: { rtpStage?: number; returnDate?: string },
+  ) {
+    setInjuryMessage('');
+    try {
+      const data = await apiFetch<{ injury: InjuryRecord }>(
+        `/players/${id}/injuries/${injuryId}`,
+        { method: 'PATCH', body: JSON.stringify(patch) },
+      );
+      setInjuries((current) =>
+        current.map((injury) => (injury.id === injuryId ? data.injury : injury)),
+      );
+    } catch (err) {
+      setInjuryMessage((err as Error).message);
     }
   }
 
@@ -265,6 +327,154 @@ export default function PlayerFilePage() {
                     <td>{entry.rpe}</td>
                     <td>{entry.durationMin}</td>
                     <td>{entry.load}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section className="panel">
+        <h2>الإصابات والعودة للتدريب (RTP)</h2>
+        <div className="stat-grid">
+          <div className="stat">
+            <span>إصابات نشطة</span>
+            <strong className={injuryOverview.active > 0 ? 'zone-high' : ''}>
+              {injuryOverview.active}
+            </strong>
+          </div>
+          <div className="stat">
+            <span>إجمالي الإصابات</span>
+            <strong>{injuryOverview.total}</strong>
+          </div>
+          <div className="stat">
+            <span>إجمالي أيام الغياب</span>
+            <strong>{injuryOverview.totalDaysLost}</strong>
+          </div>
+        </div>
+
+        <form onSubmit={addInjury} style={{ marginTop: 16 }}>
+          <div className="form-grid">
+            <div className="field">
+              <label htmlFor="injuryDate">تاريخ الإصابة</label>
+              <input
+                id="injuryDate"
+                type="date"
+                value={injuryDate}
+                onChange={(e) => setInjuryDate(e.target.value)}
+                required
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="injuryDiagnosis">التشخيص</label>
+              <input
+                id="injuryDiagnosis"
+                value={injuryDiagnosis}
+                onChange={(e) => setInjuryDiagnosis(e.target.value)}
+                required
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="injuryLocation">الموضع (اختياري)</label>
+              <input
+                id="injuryLocation"
+                placeholder="هامسترنغ / كاحل / ركبة…"
+                value={injuryLocation}
+                onChange={(e) => setInjuryLocation(e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="injurySeverity">الشدة</label>
+              <select
+                id="injurySeverity"
+                value={injurySeverity}
+                onChange={(e) => setInjurySeverity(e.target.value)}
+              >
+                {Object.entries(SEVERITY_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="injuryExpectedReturn">العودة المتوقعة (اختياري)</label>
+              <input
+                id="injuryExpectedReturn"
+                type="date"
+                value={injuryExpectedReturn}
+                onChange={(e) => setInjuryExpectedReturn(e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="form-actions">
+            <button className="button primary" type="submit">
+              أضف الإصابة
+            </button>
+            {injuryMessage && <span className="muted">{injuryMessage}</span>}
+          </div>
+        </form>
+
+        {injuries.length > 0 && (
+          <div className="table-wrap" style={{ marginTop: 12 }}>
+            <table>
+              <thead>
+                <tr>
+                  <th>التاريخ</th>
+                  <th>التشخيص</th>
+                  <th>الشدة</th>
+                  <th>RTP</th>
+                  <th>العودة</th>
+                  <th>أيام الغياب</th>
+                </tr>
+              </thead>
+              <tbody>
+                {injuries.map((injury) => (
+                  <tr key={injury.id}>
+                    <td>{injury.onsetDate}</td>
+                    <td>
+                      {injury.diagnosis}
+                      {injury.bodyLocation ? ` — ${injury.bodyLocation}` : ''}
+                    </td>
+                    <td>
+                      {injury.severity
+                        ? (SEVERITY_LABELS[injury.severity] ?? injury.severity)
+                        : '—'}
+                    </td>
+                    <td>
+                      <select
+                        value={injury.rtpStage}
+                        onChange={(e) =>
+                          void updateInjury(injury.id, {
+                            rtpStage: Number(e.target.value),
+                          })
+                        }
+                      >
+                        {RTP_STAGE_LABELS.map((label, stage) => (
+                          <option key={stage} value={stage}>
+                            {stage} — {label}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td>
+                      {injury.returnDate ?? (
+                        <button
+                          type="button"
+                          className="button"
+                          onClick={() =>
+                            void updateInjury(injury.id, {
+                              rtpStage: 5,
+                              returnDate: new Date().toISOString().slice(0, 10),
+                            })
+                          }
+                        >
+                          تسجيل العودة اليوم
+                        </button>
+                      )}
+                    </td>
+                    <td>{daysOut(injury) ?? '—'}</td>
                   </tr>
                 ))}
               </tbody>

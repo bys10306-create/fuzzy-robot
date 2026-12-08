@@ -41,6 +41,24 @@ export interface LoadRecord {
   createdAt: string;
 }
 
+export interface InjuryRecord {
+  id: string;
+  academyId: string;
+  playerId: string;
+  diagnosis: string;
+  bodyLocation?: string;
+  side?: string;
+  severity?: string;
+  onsetDate: string;
+  expectedReturnDate?: string;
+  returnDate?: string;
+  daysLost?: number;
+  rtpStage: number;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface AnalysisJob {
   id: string;
   academyId: string;

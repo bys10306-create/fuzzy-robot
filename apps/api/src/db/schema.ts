@@ -158,6 +158,57 @@ CREATE POLICY player_load_tenant_isolation ON player_load
 `;
 
 /**
+ * الإصابات والعودة للتدريب (RTP): يستخدم جدول `injury` من المخطط الأساسي
+ * ويضيف مرحلتين تشغيليتين (مرحلة RTP وتاريخ العودة المتوقّع).
+ */
+const INJURY_SQL = `
+CREATE TABLE IF NOT EXISTS injury (
+    id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    academy_id     UUID NOT NULL REFERENCES academy(id) ON DELETE CASCADE,
+    player_id      UUID NOT NULL REFERENCES player(id) ON DELETE CASCADE,
+    diagnosis      VARCHAR(255) NOT NULL,
+    body_location  VARCHAR(60),
+    side           VARCHAR(10),
+    mechanism      VARCHAR(100),
+    severity       VARCHAR(20),
+    onset_date     DATE NOT NULL,
+    return_date    DATE,
+    days_lost      SMALLINT,
+    is_recurrence  BOOLEAN NOT NULL DEFAULT FALSE,
+    notes          TEXT,
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_injury_player ON injury(player_id);
+CREATE INDEX IF NOT EXISTS idx_injury_date ON injury(onset_date);
+
+ALTER TABLE injury ADD COLUMN IF NOT EXISTS rtp_stage SMALLINT NOT NULL DEFAULT 0;
+ALTER TABLE injury ADD COLUMN IF NOT EXISTS expected_return_date DATE;
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'injury_rtp_stage_check'
+    ) THEN
+        ALTER TABLE injury
+            ADD CONSTRAINT injury_rtp_stage_check CHECK (rtp_stage BETWEEN 0 AND 5);
+    END IF;
+END $$;
+
+ALTER TABLE injury ENABLE ROW LEVEL SECURITY;
+ALTER TABLE injury FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS injury_tenant_isolation ON injury;
+CREATE POLICY injury_tenant_isolation ON injury
+    USING (
+        current_setting('app.is_admin', true) = 'true'
+        OR academy_id = NULLIF(current_setting('app.academy_id', true), '')::uuid
+    )
+    WITH CHECK (
+        current_setting('app.is_admin', true) = 'true'
+        OR academy_id = NULLIF(current_setting('app.academy_id', true), '')::uuid
+    );
+`;
+
+/**
  * ترحيلات API بالترتيب. كل تعديل مخطط جديد يُضاف كإصدار جديد ولا يُعدَّل
  * القديم بعد تطبيقه في بيئة حقيقية.
  */
@@ -165,6 +216,7 @@ export const API_MIGRATIONS: Migration[] = [
   { version: '001_api_core', sql: SCHEMA_SQL },
   { version: '002_tenant_rls', sql: TENANT_RLS_SQL },
   { version: '003_player_load', sql: PLAYER_LOAD_SQL },
+  { version: '004_injury_rtp', sql: INJURY_SQL },
 ];
 
 /**

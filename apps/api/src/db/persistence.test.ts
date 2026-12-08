@@ -12,6 +12,7 @@ import { tenantContext } from './tenant-context';
 import { PlayersStore } from '../players/players.store';
 import { AnalysisStore } from '../analysis/analysis.store';
 import { LoadsStore } from '../loads/loads.store';
+import { InjuriesStore } from '../injuries/injuries.store';
 
 /**
  * اختبار تكامل على Postgres حقيقي (محمول، بلا Docker).
@@ -157,6 +158,43 @@ describe('Postgres persistence', () => {
       rpe: 6,
       durationMin: 50,
       load: 300,
+    });
+  });
+
+  it('persists injuries and their RTP updates', async () => {
+    const players = new PlayersStore(db!);
+    const player = await players.create({
+      academyId: DEFAULT_ACADEMY_ID,
+      firstName: 'إصابة',
+      lastName: 'تجربة',
+      dob: '2010-01-01',
+      jerseyNumber: 31,
+    });
+    const injuries = new InjuriesStore(db!);
+    const created = await injuries.create({
+      academyId: DEFAULT_ACADEMY_ID,
+      playerId: player.id,
+      diagnosis: 'التواء كاحل',
+      onsetDate: '2026-11-20',
+      severity: 'moderate',
+      expectedReturnDate: '2026-12-05',
+    });
+    expect(created.rtpStage).toBe(0);
+
+    const updated = await injuries.update(created.id, DEFAULT_ACADEMY_ID, {
+      rtpStage: 4,
+      returnDate: '2026-12-03',
+    });
+    expect(updated?.rtpStage).toBe(4);
+    expect(updated?.daysLost).toBe(13);
+
+    const reloaded = new InjuriesStore(db!);
+    const listed = await reloaded.list(player.id, DEFAULT_ACADEMY_ID);
+    expect(listed[0]).toMatchObject({
+      id: created.id,
+      rtpStage: 4,
+      returnDate: '2026-12-03',
+      daysLost: 13,
     });
   });
 

@@ -291,11 +291,17 @@ CREATE TABLE IF NOT EXISTS injury (
     days_lost      SMALLINT,
     is_recurrence  BOOLEAN NOT NULL DEFAULT FALSE,
     notes          TEXT,
+    rtp_stage      SMALLINT NOT NULL DEFAULT 0,  -- 0 نشطة … 5 جاهز
+    expected_return_date DATE,
     created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_injury_player ON injury(player_id);
 CREATE INDEX IF NOT EXISTS idx_injury_date ON injury(onset_date);
+
+-- قواعد بيانات قديمة أُنشئت قبل إضافة أعمدة RTP.
+ALTER TABLE injury ADD COLUMN IF NOT EXISTS rtp_stage SMALLINT NOT NULL DEFAULT 0;
+ALTER TABLE injury ADD COLUMN IF NOT EXISTS expected_return_date DATE;
 
 -- =====================================================================
 -- REPORTING / EXPORTS
