@@ -209,6 +209,48 @@ CREATE POLICY injury_tenant_isolation ON injury
 `;
 
 /**
+ * قياسات النمو (طول/وزن/طول الجلوس) لحساب النضج البيولوجي وPHV.
+ * يستخدم جدول `player_measurement` من المخطط الأساسي، والعزل عبر اللاعب المالك.
+ */
+const MEASUREMENT_SQL = `
+CREATE TABLE IF NOT EXISTS player_measurement (
+    id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    player_id         UUID NOT NULL REFERENCES player(id) ON DELETE CASCADE,
+    measured_at       DATE NOT NULL,
+    height_cm         NUMERIC(5,1),
+    weight_kg         NUMERIC(5,1),
+    sitting_height_cm NUMERIC(5,1),
+    arm_span_cm       NUMERIC(5,1),
+    bmi               NUMERIC(4,1),
+    notes             TEXT,
+    measured_by       UUID,
+    UNIQUE (player_id, measured_at)
+);
+CREATE INDEX IF NOT EXISTS idx_measurement_player ON player_measurement(player_id);
+
+ALTER TABLE player_measurement ENABLE ROW LEVEL SECURITY;
+ALTER TABLE player_measurement FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS measurement_tenant_isolation ON player_measurement;
+CREATE POLICY measurement_tenant_isolation ON player_measurement
+    USING (
+        current_setting('app.is_admin', true) = 'true'
+        OR EXISTS (
+            SELECT 1 FROM player p
+            WHERE p.id = player_measurement.player_id
+              AND p.academy_id = NULLIF(current_setting('app.academy_id', true), '')::uuid
+        )
+    )
+    WITH CHECK (
+        current_setting('app.is_admin', true) = 'true'
+        OR EXISTS (
+            SELECT 1 FROM player p
+            WHERE p.id = player_measurement.player_id
+              AND p.academy_id = NULLIF(current_setting('app.academy_id', true), '')::uuid
+        )
+    );
+`;
+
+/**
  * ترحيلات API بالترتيب. كل تعديل مخطط جديد يُضاف كإصدار جديد ولا يُعدَّل
  * القديم بعد تطبيقه في بيئة حقيقية.
  */
@@ -217,6 +259,7 @@ export const API_MIGRATIONS: Migration[] = [
   { version: '002_tenant_rls', sql: TENANT_RLS_SQL },
   { version: '003_player_load', sql: PLAYER_LOAD_SQL },
   { version: '004_injury_rtp', sql: INJURY_SQL },
+  { version: '005_player_measurement', sql: MEASUREMENT_SQL },
 ];
 
 /**

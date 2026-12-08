@@ -3,6 +3,7 @@ import {
   ageInYears,
   buildMaturityProfile,
   isInPHVWindow,
+  maturationLoadFactor,
   maturityOffset,
   predictedAdultHeight,
 } from './maturation';
@@ -55,5 +56,12 @@ describe('maturation math', () => {
     // 172 / 178.5 = 96.4%
     expect(profile.percentageAdultHeight).toBeCloseTo(96.4, 1);
     expect(profile.inPhvWindow).toEqual(expect.any(Boolean));
+  });
+
+  it('adjusts training load by maturity zone', () => {
+    expect(maturationLoadFactor(-1.2)).toEqual({ zone: 'pre_phv', factor: 0.85 });
+    expect(maturationLoadFactor(0)).toEqual({ zone: 'phv_window', factor: 0.8 });
+    expect(maturationLoadFactor(0.5)).toEqual({ zone: 'phv_window', factor: 0.8 });
+    expect(maturationLoadFactor(1.1)).toEqual({ zone: 'post_phv', factor: 1.0 });
   });
 });

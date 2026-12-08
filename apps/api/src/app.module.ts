@@ -5,6 +5,7 @@ import { AuthModule } from './auth/auth.module';
 import { DbModule } from './db/db.module';
 import { InjuriesModule } from './injuries/injuries.module';
 import { LoadsModule } from './loads/loads.module';
+import { MeasurementsModule } from './measurements/measurements.module';
 import { PlayersModule } from './players/players.module';
 import { VideosModule } from './videos/videos.module';
 
@@ -16,6 +17,7 @@ import { VideosModule } from './videos/videos.module';
     AnalysisModule,
     LoadsModule,
     InjuriesModule,
+    MeasurementsModule,
     VideosModule,
   ],
   controllers: [AppController],

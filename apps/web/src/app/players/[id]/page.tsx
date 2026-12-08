@@ -8,6 +8,7 @@ import {
   thumbnailUrl,
   type InjuryRecord,
   type LoadRecord,
+  type MeasurementRecord,
   type Player,
   type PlayerSession,
   type PlayerSummary,
@@ -20,6 +21,7 @@ import {
   summarizeInjuries,
 } from '@/lib/injuries';
 import { buildLoadRisk } from '@/lib/loads';
+import { buildMaturationView } from '@/lib/maturation';
 
 function signed(value: number, digits = 1): string {
   const sign = value > 0 ? '+' : '';
@@ -44,6 +46,14 @@ export default function PlayerFilePage() {
   const [injurySeverity, setInjurySeverity] = useState('moderate');
   const [injuryExpectedReturn, setInjuryExpectedReturn] = useState('');
   const [injuryMessage, setInjuryMessage] = useState('');
+  const [measurements, setMeasurements] = useState<MeasurementRecord[]>([]);
+  const [measurementDate, setMeasurementDate] = useState(() =>
+    new Date().toISOString().slice(0, 10),
+  );
+  const [heightCm, setHeightCm] = useState('');
+  const [weightKg, setWeightKg] = useState('');
+  const [sittingHeightCm, setSittingHeightCm] = useState('');
+  const [measurementMessage, setMeasurementMessage] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
 
@@ -51,19 +61,23 @@ export default function PlayerFilePage() {
     async function load() {
       setLoading(true);
       try {
-        const [playerData, analysisData, summaryData, loadsData, injuriesData] =
+        const [playerData, analysisData, summaryData, loadsData, injuriesData, measurementsData] =
           await Promise.all([
             apiFetch<{ player: Player }>(`/players/${id}`),
             apiFetch<{ sessions: PlayerSession[] }>(`/players/${id}/analysis`),
             apiFetch<PlayerSummary>(`/players/${id}/summary`),
             apiFetch<{ loads: LoadRecord[] }>(`/players/${id}/loads`),
             apiFetch<{ injuries: InjuryRecord[] }>(`/players/${id}/injuries`),
+            apiFetch<{ measurements: MeasurementRecord[] }>(
+              `/players/${id}/measurements`,
+            ),
           ]);
         setPlayer(playerData.player);
         setSessions(analysisData.sessions);
         setSummary(summaryData);
         setLoads(loadsData.loads);
         setInjuries(injuriesData.injuries);
+        setMeasurements(measurementsData.measurements);
       } catch (err) {
         setError((err as Error).message);
       } finally {
@@ -75,6 +89,10 @@ export default function PlayerFilePage() {
 
   const risk = useMemo(() => buildLoadRisk(loads, id), [loads, id]);
   const injuryOverview = useMemo(() => summarizeInjuries(injuries), [injuries]);
+  const maturation = useMemo(
+    () => (player ? buildMaturationView(player, measurements) : null),
+    [player, measurements],
+  );
 
   async function addLoad(event: React.FormEvent) {    event.preventDefault();
     if (!player) return;
@@ -138,6 +156,32 @@ export default function PlayerFilePage() {
       );
     } catch (err) {
       setInjuryMessage((err as Error).message);
+    }
+  }
+
+  async function addMeasurement(event: React.FormEvent) {
+    event.preventDefault();
+    setMeasurementMessage('');
+    try {
+      const data = await apiFetch<{ measurement: MeasurementRecord }>(
+        `/players/${id}/measurements`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            measuredAt: measurementDate,
+            heightCm: heightCm ? Number(heightCm) : undefined,
+            weightKg: weightKg ? Number(weightKg) : undefined,
+            sittingHeightCm: sittingHeightCm ? Number(sittingHeightCm) : undefined,
+          }),
+        },
+      );
+      setMeasurements((current) => [data.measurement, ...current]);
+      setHeightCm('');
+      setWeightKg('');
+      setSittingHeightCm('');
+      setMeasurementMessage('أُضيف القياس.');
+    } catch (err) {
+      setMeasurementMessage((err as Error).message);
     }
   }
 
@@ -475,6 +519,140 @@ export default function PlayerFilePage() {
                       )}
                     </td>
                     <td>{daysOut(injury) ?? '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section className="panel">
+        <h2>النمو والنضج البيولوجي (PHV)</h2>
+        {maturation ? (
+          <>
+            <div className="stat-grid">
+              <div className="stat">
+                <span>العمر</span>
+                <strong>{maturation.ageYears.toFixed(1)} سنة</strong>
+              </div>
+              <div className="stat">
+                <span>فرق النضج عن PHV</span>
+                <strong>{maturation.offsetYears.toFixed(2)} سنة</strong>
+              </div>
+              <div className="stat">
+                <span>المنطقة</span>
+                <strong
+                  className={`zone-${
+                    maturation.zone === 'pre_phv'
+                      ? 'low'
+                      : maturation.zone === 'phv_window'
+                        ? 'high'
+                        : 'moderate'
+                  }`}
+                >
+                  {maturation.zoneLabel}
+                </strong>
+              </div>
+              <div className="stat">
+                <span>تعديل الحمل الموصى به</span>
+                <strong>{maturation.loadPercent}%</strong>
+              </div>
+            </div>
+            <p className="muted" style={{ marginTop: 8 }}>
+              آخر قياس: {maturation.measurement.measuredAt} (طول{' '}
+              {maturation.measurement.heightCm} سم، وزن{' '}
+              {maturation.measurement.weightKg} كغ، جلوس{' '}
+              {maturation.measurement.sittingHeightCm} سم). المعادلة الحالية للذكور
+              (Mirwald) — توصية استرشادية وليست وصفة طبية.
+            </p>
+          </>
+        ) : (
+          <p className="muted">
+            أدخل قياسًا كاملًا (طول + طول جلوس + وزن) لحساب النضج وتوصية الحمل.
+          </p>
+        )}
+
+        <form onSubmit={addMeasurement} style={{ marginTop: 16 }}>
+          <div className="form-grid">
+            <div className="field">
+              <label htmlFor="measureDate">تاريخ القياس</label>
+              <input
+                id="measureDate"
+                type="date"
+                value={measurementDate}
+                onChange={(e) => setMeasurementDate(e.target.value)}
+                required
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="heightCm">الطول (سم)</label>
+              <input
+                id="heightCm"
+                type="number"
+                min={50}
+                max={250}
+                step="0.1"
+                value={heightCm}
+                onChange={(e) => setHeightCm(e.target.value)}
+                required
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="weightKg">الوزن (كغ)</label>
+              <input
+                id="weightKg"
+                type="number"
+                min={10}
+                max={250}
+                step="0.1"
+                value={weightKg}
+                onChange={(e) => setWeightKg(e.target.value)}
+                required
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="sittingHeight">طول الجلوس (سم)</label>
+              <input
+                id="sittingHeight"
+                type="number"
+                min={30}
+                max={150}
+                step="0.1"
+                value={sittingHeightCm}
+                onChange={(e) => setSittingHeightCm(e.target.value)}
+                required
+              />
+            </div>
+          </div>
+          <div className="form-actions">
+            <button className="button primary" type="submit">
+              أضف القياس
+            </button>
+            {measurementMessage && <span className="muted">{measurementMessage}</span>}
+          </div>
+        </form>
+
+        {measurements.length > 0 && (
+          <div className="table-wrap" style={{ marginTop: 12 }}>
+            <table>
+              <thead>
+                <tr>
+                  <th>التاريخ</th>
+                  <th>الطول</th>
+                  <th>الوزن</th>
+                  <th>طول الجلوس</th>
+                  <th>BMI</th>
+                </tr>
+              </thead>
+              <tbody>
+                {measurements.slice(0, 10).map((entry) => (
+                  <tr key={entry.id}>
+                    <td>{entry.measuredAt}</td>
+                    <td>{entry.heightCm ?? '—'}</td>
+                    <td>{entry.weightKg ?? '—'}</td>
+                    <td>{entry.sittingHeightCm ?? '—'}</td>
+                    <td>{entry.bmi ?? '—'}</td>
                   </tr>
                 ))}
               </tbody>

@@ -59,6 +59,18 @@ export interface InjuryRecord {
   updatedAt: string;
 }
 
+export interface MeasurementRecord {
+  id: string;
+  playerId: string;
+  measuredAt: string;
+  heightCm?: number;
+  weightKg?: number;
+  sittingHeightCm?: number;
+  armSpanCm?: number;
+  bmi?: number;
+  notes?: string;
+}
+
 export interface AnalysisJob {
   id: string;
   academyId: string;

@@ -68,6 +68,28 @@ export function isInPHVWindow(maturityOffsetYears: number): boolean {
   return maturityOffsetYears >= -0.5 && maturityOffsetYears <= 0.5;
 }
 
+export type MaturityZone = 'pre_phv' | 'phv_window' | 'post_phv';
+
+export interface LoadAdjustment {
+  zone: MaturityZone;
+  /** معامل ضرب الحمل التدريبي الموصى به (0..1+). */
+  factor: number;
+}
+
+/**
+ * Recommended training-load multiplier by maturity status.
+ *
+ * Rationale: pre-PHV players are often grouped with more mature peers, so we
+ * cap load; during the PHV window injury risk rises (rapid growth spurts), so
+ * the cap is tightest; post-PHV returns to normal. This is a conservative
+ * baseline, not a medical prescription.
+ */
+export function maturationLoadFactor(maturityOffsetYears: number): LoadAdjustment {
+  if (maturityOffsetYears < -0.5) return { zone: 'pre_phv', factor: 0.85 };
+  if (maturityOffsetYears <= 0.5) return { zone: 'phv_window', factor: 0.8 };
+  return { zone: 'post_phv', factor: 1.0 };
+}
+
 export interface MaturityProfile {
   ageYears: number;
   maturityOffsetYears: number;

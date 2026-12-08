@@ -13,6 +13,7 @@ import { PlayersStore } from '../players/players.store';
 import { AnalysisStore } from '../analysis/analysis.store';
 import { LoadsStore } from '../loads/loads.store';
 import { InjuriesStore } from '../injuries/injuries.store';
+import { MeasurementsStore } from '../measurements/measurements.store';
 
 /**
  * اختبار تكامل على Postgres حقيقي (محمول، بلا Docker).
@@ -196,6 +197,30 @@ describe('Postgres persistence', () => {
       returnDate: '2026-12-03',
       daysLost: 13,
     });
+  });
+
+  it('persists growth measurements', async () => {
+    const players = new PlayersStore(db!);
+    const player = await players.create({
+      academyId: DEFAULT_ACADEMY_ID,
+      firstName: 'نمو',
+      lastName: 'تجربة',
+      dob: '2010-01-01',
+      jerseyNumber: 32,
+    });
+    const measurements = new MeasurementsStore(db!);
+    const created = await measurements.create({
+      playerId: player.id,
+      measuredAt: '2026-11-01',
+      heightCm: 166,
+      weightKg: 56,
+      sittingHeightCm: 85,
+    });
+    expect(created.bmi).toBe(20.3);
+
+    const reloaded = new MeasurementsStore(db!);
+    const listed = await reloaded.list(player.id);
+    expect(listed[0]).toMatchObject({ id: created.id, heightCm: 166, bmi: 20.3 });
   });
 
   it('records applied migrations and skips them on re-run', async () => {    const rows = await db!.query<{ version: string }>(
