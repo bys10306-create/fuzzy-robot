@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { QueryResultRow } from 'pg';
 import type { VisionSessionResult } from '@faa/contracts';
@@ -43,7 +43,7 @@ const UUID_PATTERN =
 export class AnalysisStore {
   private readonly jobs = new Map<string, AnalysisJobRecord>();
 
-  constructor(private readonly db: PgDatabase) {}
+  constructor(@Inject(PgDatabase) private readonly db: PgDatabase) {}
 
   async create(input: {
     id?: string;

@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -51,7 +52,7 @@ const PLAYER_COLUMNS = `
 export class PlayersStore {
   private readonly players = new Map<string, PlayerRecord>();
 
-  constructor(private readonly db: PgDatabase) {}
+  constructor(@Inject(PgDatabase) private readonly db: PgDatabase) {}
 
   async list(academyId?: string): Promise<PlayerRecord[]> {
     if (!this.db.enabled) {

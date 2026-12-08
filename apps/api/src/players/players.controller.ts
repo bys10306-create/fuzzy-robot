@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Inject, Param, Post, Query } from '@nestjs/common';
 import { PlayersStore } from './players.store';
 
 interface CreatePlayerBody {
@@ -15,7 +15,7 @@ const DOB_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 @Controller('players')
 export class PlayersController {
-  constructor(private readonly store: PlayersStore) {}
+  constructor(@Inject(PlayersStore) private readonly store: PlayersStore) {}
 
   @Get()
   async list(@Query('academyId') academyId?: string) {

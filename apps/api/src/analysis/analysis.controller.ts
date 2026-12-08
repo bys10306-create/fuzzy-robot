@@ -4,6 +4,7 @@ import {
   ConflictException,
   Controller,
   Get,
+  Inject,
   NotFoundException,
   Param,
   Post,
@@ -32,9 +33,9 @@ interface AssignBody {
 @Controller('analysis-jobs')
 export class AnalysisController {
   constructor(
-    private readonly store: AnalysisStore,
-    private readonly vision: VisionClient,
-    private readonly players: PlayersStore,
+    @Inject(AnalysisStore) private readonly store: AnalysisStore,
+    @Inject(VisionClient) private readonly vision: VisionClient,
+    @Inject(PlayersStore) private readonly players: PlayersStore,
   ) {}
 
   @Post()

@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Controller,
   Get,
+  Inject,
   Post,
   UploadedFile,
   UseInterceptors,
@@ -20,7 +21,7 @@ import {
 
 @Controller('videos')
 export class VideosController {
-  constructor(private readonly storage: VideosStorage) {}
+  constructor(@Inject(VideosStorage) private readonly storage: VideosStorage) {}
 
   /** معلومات الرفع للتشخيص (المجلد، الحد الأقصى، الصيغ المسموحة). */
   @Get()

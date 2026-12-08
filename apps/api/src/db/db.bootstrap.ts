@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { PgDatabase } from './database';
 import { ensureApiSchema } from './schema';
 
@@ -7,7 +7,7 @@ import { ensureApiSchema } from './schema';
 export class DbBootstrap implements OnModuleInit {
   private readonly logger = new Logger(DbBootstrap.name);
 
-  constructor(private readonly db: PgDatabase) {}
+  constructor(@Inject(PgDatabase) private readonly db: PgDatabase) {}
 
   async onModuleInit(): Promise<void> {
     if (!this.db.enabled) {

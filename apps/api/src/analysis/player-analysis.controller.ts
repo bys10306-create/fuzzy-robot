@@ -1,4 +1,4 @@
-import { Controller, Get, Param } from '@nestjs/common';
+import { Controller, Get, Inject, Param } from '@nestjs/common';
 import type { VisionPlayerResult } from '@faa/contracts';
 import { AnalysisStore } from './analysis.store';
 
@@ -11,7 +11,7 @@ interface PlayerSessionEntry {
 
 @Controller('players')
 export class PlayerAnalysisController {
-  constructor(private readonly store: AnalysisStore) {}
+  constructor(@Inject(AnalysisStore) private readonly store: AnalysisStore) {}
 
   @Get(':id/analysis')
   async playerAnalysis(@Param('id') playerId: string) {
