@@ -14,6 +14,7 @@ import { AnalysisStore } from '../analysis/analysis.store';
 import { LoadsStore } from '../loads/loads.store';
 import { InjuriesStore } from '../injuries/injuries.store';
 import { MeasurementsStore } from '../measurements/measurements.store';
+import { NotificationsStore } from '../notifications/notifications.store';
 
 /**
  * اختبار تكامل على Postgres حقيقي (محمول، بلا Docker).
@@ -232,6 +233,30 @@ describe('Postgres persistence', () => {
     const reloaded = new MeasurementsStore(db!);
     const listed = await reloaded.list(player.id);
     expect(listed[0]).toMatchObject({ id: created.id, heightCm: 166, bmi: 20.3 });
+  });
+
+  it('persists notifications and their read state', async () => {
+    const notifications = new NotificationsStore(db!);
+    const created = await notifications.create({
+      academyId: DEFAULT_ACADEMY_ID,
+      kind: 'analysis_done',
+      title: 'اكتمل تحليل الفيديو',
+      body: '3 لاعب، لقطتان',
+      link: '/analysis',
+    });
+    expect(await notifications.unreadCount(DEFAULT_ACADEMY_ID)).toBe(1);
+
+    const reloaded = new NotificationsStore(db!);
+    const listed = await reloaded.list(DEFAULT_ACADEMY_ID);
+    expect(listed[0]).toMatchObject({
+      id: created.id,
+      kind: 'analysis_done',
+      title: 'اكتمل تحليل الفيديو',
+      link: '/analysis',
+    });
+
+    await reloaded.markRead(created.id, DEFAULT_ACADEMY_ID);
+    expect(await reloaded.unreadCount(DEFAULT_ACADEMY_ID)).toBe(0);
   });
 
   it('records applied migrations and skips them on re-run', async () => {    const rows = await db!.query<{ version: string }>(

@@ -251,6 +251,38 @@ CREATE POLICY measurement_tenant_isolation ON player_measurement
 `;
 
 /**
+ * إشعارات داخل التطبيق (أحداث: إصابة جديدة، عودة، اكتمال تحليل...).
+ */
+const NOTIFICATION_SQL = `
+CREATE TABLE IF NOT EXISTS notification (
+    id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    academy_id   UUID NOT NULL REFERENCES academy(id) ON DELETE CASCADE,
+    player_id    UUID REFERENCES player(id) ON DELETE SET NULL,
+    kind         VARCHAR(40) NOT NULL,
+    title        VARCHAR(255) NOT NULL,
+    body         TEXT,
+    link         TEXT,
+    read_at      TIMESTAMPTZ,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_notification_academy
+    ON notification(academy_id, created_at DESC);
+
+ALTER TABLE notification ENABLE ROW LEVEL SECURITY;
+ALTER TABLE notification FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS notification_tenant_isolation ON notification;
+CREATE POLICY notification_tenant_isolation ON notification
+    USING (
+        current_setting('app.is_admin', true) = 'true'
+        OR academy_id = NULLIF(current_setting('app.academy_id', true), '')::uuid
+    )
+    WITH CHECK (
+        current_setting('app.is_admin', true) = 'true'
+        OR academy_id = NULLIF(current_setting('app.academy_id', true), '')::uuid
+    );
+`;
+
+/**
  * ترحيلات API بالترتيب. كل تعديل مخطط جديد يُضاف كإصدار جديد ولا يُعدَّل
  * القديم بعد تطبيقه في بيئة حقيقية.
  */
@@ -260,6 +292,7 @@ export const API_MIGRATIONS: Migration[] = [
   { version: '003_player_load', sql: PLAYER_LOAD_SQL },
   { version: '004_injury_rtp', sql: INJURY_SQL },
   { version: '005_player_measurement', sql: MEASUREMENT_SQL },
+  { version: '006_notification', sql: NOTIFICATION_SQL },
 ];
 
 /**

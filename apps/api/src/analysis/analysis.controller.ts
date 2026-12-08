@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { AnalysisStore, type AnalysisJobRecord } from './analysis.store';
 import { VisionClient, type StartVisionJobInput } from './vision.client';
+import { NotificationsStore } from '../notifications/notifications.store';
 import { PlayersStore } from '../players/players.store';
 import { RequirePermissions } from '../auth/permissions.decorator';
 import type { VisionSessionResult } from '@faa/contracts';
@@ -49,6 +50,7 @@ export class AnalysisController {
     @Inject(AnalysisStore) private readonly store: AnalysisStore,
     @Inject(VisionClient) private readonly vision: VisionClient,
     @Inject(PlayersStore) private readonly players: PlayersStore,
+    @Inject(NotificationsStore) private readonly notifications: NotificationsStore,
   ) {}
 
   @Post()
@@ -205,6 +207,13 @@ export class AnalysisController {
       const result = await this.vision.result(id);
       await this.autoAssignPlayers(job, result);
       await this.store.update(id, { result });
+      await this.notifications.create({
+        academyId: job.academyId,
+        kind: 'analysis_done',
+        title: 'اكتمل تحليل الفيديو',
+        body: `${result.players.length} لاعب، ${result.clips.length} لقطة`,
+        link: '/analysis',
+      });
     }
 
     return (await this.store.get(id)) ?? job;

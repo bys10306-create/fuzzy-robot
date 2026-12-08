@@ -11,6 +11,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { RequirePermissions } from '../auth/permissions.decorator';
+import { NotificationsStore } from '../notifications/notifications.store';
 import { PlayersStore } from '../players/players.store';
 import { InjuriesStore } from './injuries.store';
 
@@ -46,6 +47,7 @@ export class InjuriesController {
   constructor(
     @Inject(InjuriesStore) private readonly store: InjuriesStore,
     @Inject(PlayersStore) private readonly players: PlayersStore,
+    @Inject(NotificationsStore) private readonly notifications: NotificationsStore,
   ) {}
 
   @Get(':id/injuries')
@@ -102,6 +104,14 @@ export class InjuriesController {
       isRecurrence: Boolean(body.isRecurrence),
       notes: body.notes,
     });
+    await this.notifications.create({
+      academyId,
+      playerId,
+      kind: 'injury_created',
+      title: `إصابة جديدة: ${player.firstName} ${player.lastName}`,
+      body: injury.diagnosis,
+      link: `/players/${playerId}`,
+    });
     return { injury };
   }
 
@@ -140,6 +150,16 @@ export class InjuriesController {
     });
     if (!injury) {
       throw new NotFoundException(`الإصابة غير موجودة: ${injuryId}`);
+    }
+    if (body.returnDate) {
+      await this.notifications.create({
+        academyId: player.academyId,
+        playerId,
+        kind: 'injury_returned',
+        title: `عودة للتدريب: ${player.firstName} ${player.lastName}`,
+        body: `مرحلة RTP ${injury.rtpStage}`,
+        link: `/players/${playerId}`,
+      });
     }
     return { injury };
   }

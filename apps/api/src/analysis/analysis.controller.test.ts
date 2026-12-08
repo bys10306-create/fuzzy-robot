@@ -4,6 +4,7 @@ import { AnalysisController } from './analysis.controller';
 import { AnalysisStore } from './analysis.store';
 import { PlayersStore } from '../players/players.store';
 import { PgDatabase } from '../db/database';
+import { NotificationsStore } from '../notifications/notifications.store';
 import type { StartVisionJobInput, VisionClient } from './vision.client';
 
 // اختبارات وحدة: نجبر وضع الذاكرة بغض النظر عن بيئة التشغيل.
@@ -100,13 +101,14 @@ function buildController(
 ) {
   const store = new AnalysisStore(new PgDatabase());
   const players = new PlayersStore(new PgDatabase());
-  const controller = new AnalysisController(store, vision, players);
-  return { controller, store, players };
+  const notifications = new NotificationsStore(new PgDatabase());
+  const controller = new AnalysisController(store, vision, players, notifications);
+  return { controller, store, players, notifications };
 }
 
 describe('AnalysisController (recorded MVP)', () => {
   it('creates a job and returns the finished result', async () => {
-    const { controller, players } = buildController();
+    const { controller, players, notifications } = buildController();
     const created = await controller.create({
       academyId: 'acad-1',
       videoPath: 'data/soccer.mp4',
@@ -117,6 +119,9 @@ describe('AnalysisController (recorded MVP)', () => {
 
     const { job } = await controller.get(created.job.id);
     expect(job.status).toBe('done');
+
+    const notes = await notifications.list('acad-1');
+    expect(notes[0]).toMatchObject({ kind: 'analysis_done', link: '/analysis' });
 
     const { result } = await controller.result(created.job.id);
     expect(result.players[0].trackId).toBe(7);

@@ -409,6 +409,24 @@ a {
   white-space: nowrap;
 }
 
+.nav-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  margin-inline-start: 6px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #04120b;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.alert-card.unread {
+  border-inline-start: 4px solid var(--accent);
+}
+
 /* --- Cards & links --- */
 .card-link {
   display: inline-block;

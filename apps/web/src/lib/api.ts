@@ -73,6 +73,18 @@ export interface MeasurementRecord {
   notes?: string;
 }
 
+export interface NotificationRecord {
+  id: string;
+  academyId: string;
+  playerId?: string;
+  kind: string;
+  title: string;
+  body?: string;
+  link?: string;
+  readAt?: string;
+  createdAt: string;
+}
+
 export interface AnalysisJob {
   id: string;
   academyId: string;

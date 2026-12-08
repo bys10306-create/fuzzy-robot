@@ -1,6 +1,7 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
 import { PgDatabase } from '../db/database';
+import { NotificationsStore } from '../notifications/notifications.store';
 import { PlayersStore } from '../players/players.store';
 import { InjuriesController } from './injuries.controller';
 import { InjuriesStore, daysBetween } from './injuries.store';
@@ -11,7 +12,12 @@ delete process.env.DATABASE_URL;
 function build() {
   const players = new PlayersStore(new PgDatabase());
   const injuries = new InjuriesStore(new PgDatabase());
-  return { controller: new InjuriesController(injuries, players), players };
+  const notifications = new NotificationsStore(new PgDatabase());
+  return {
+    controller: new InjuriesController(injuries, players, notifications),
+    players,
+    notifications,
+  };
 }
 
 async function addPlayer(players: PlayersStore) {
@@ -134,6 +140,28 @@ describe('InjuriesController', () => {
     await expect(
       controller.update(player.id, 'missing-id', { rtpStage: 1 }),
     ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('creates in-app notifications for new injuries and returns', async () => {
+    const { controller, players, notifications } = build();
+    const player = await addPlayer(players);
+
+    const created = await controller.create(player.id, {
+      diagnosis: 'شد عضلي',
+      onsetDate: '2026-11-20',
+    });
+    let list = await notifications.list('acad-1');
+    expect(list[0]).toMatchObject({
+      kind: 'injury_created',
+      playerId: player.id,
+      link: `/players/${player.id}`,
+    });
+
+    await controller.update(player.id, created.injury.id, {
+      returnDate: '2026-11-30',
+    });
+    list = await notifications.list('acad-1');
+    expect(list[0].kind).toBe('injury_returned');
   });
 
   it('does not update an injury from another academy', async () => {
