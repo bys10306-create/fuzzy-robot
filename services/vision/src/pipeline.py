@@ -55,6 +55,10 @@ class Pipeline:
         team_classifier=None,
         motion_estimator=None,
         calibration=None,
+        jersey_reader=None,
+        jersey_ocr_every: int = 10,
+        jersey_ocr_min_height: float = 48.0,
+        jersey_ocr_max_players: int = 6,
         possession_max_distance_px: float = 80.0,
         min_track_detections: int = 1,
         report_builder: type[SessionReportBuilder] = SessionReportBuilder,
@@ -75,6 +79,11 @@ class Pipeline:
         self.motion_estimator = motion_estimator
         # معايرة تلقائية بطول اللاعب: تعطي pixels_per_meter حيّاً لأي مصدر
         self.calibration = calibration
+        # قارئ أرقام القمصان (OCR اختياري): يجمع أصواتًا لكل مسار
+        self.jersey_reader = jersey_reader
+        self.jersey_ocr_every = max(1, int(jersey_ocr_every))
+        self.jersey_ocr_min_height = float(jersey_ocr_min_height)
+        self.jersey_ocr_max_players = max(1, int(jersey_ocr_max_players))
         self.possession_max_distance_px = possession_max_distance_px
         # أدنى عدد كشوفات ليُدرَج المسار في التقرير — يسقط الأشباح العابرة
         # (كشف/كشفان لا يمثّلان لاعباً حقيقياً) التي تنتجها كاميرا متحرّكة.
@@ -125,6 +134,14 @@ class Pipeline:
 
         # تجميع لون الزيّ لكل لاعب (لتصنيف الفريق عند الإنهاء)
         self._accumulate_colors(frame, tracks, transform)
+
+        # قراءة أرقام القمصان دوريًا (OCR مكلف: كل N إطار ولعدد محدود من اللاعبين)
+        if (
+            self.jersey_reader is not None
+            and frame.image is not None
+            and self._frame_count % self.jersey_ocr_every == 0
+        ):
+            self._read_jerseys(frame, tracks, transform)
 
         self._frame_count += 1
 
@@ -195,6 +212,39 @@ class Pipeline:
             acc[2] += color[2]
             acc[3] += 1
 
+    def _read_jerseys(
+        self,
+        frame: Frame,
+        tracks: list[PlayerTrack],
+        transform=None,
+    ) -> None:
+        """عينات OCR لمنطقة قميص اللاعبين (بحد أقصى لكل إطار لتقييد التكلفة).
+
+        مثل أخذ العيّنة اللونية: صناديق الكشوفات قد تكون في الإحداثيات المرجعية
+        بعد تعويض حركة الكاميرا، فنعيدها لإحداثيات الصورة الحالية قبل القصّ.
+        """
+        inverse = None
+        if transform is not None:
+            from src.vision.camera_motion import invert_affine
+
+            try:
+                inverse = invert_affine(transform)
+            except ValueError:
+                inverse = None
+
+        sampled = 0
+        for track in tracks:
+            if sampled >= self.jersey_ocr_max_players or not track.detections:
+                break
+            bbox = track.detections[-1].bbox
+            if inverse is not None:
+                bbox = self._stabilized_bbox(bbox, inverse)
+            if (bbox.y2 - bbox.y1) < self.jersey_ocr_min_height:
+                continue
+            readings = self.jersey_reader.read_frame(frame.image, bbox)
+            self.jersey_reader.add_votes(track.track_id, readings)
+            sampled += 1
+
     def _averaged_colors(self) -> dict[int, tuple[float, float, float]]:
         """متوسّط اللون المتراكم لكل لاعب (يُدخَل إلى مصنّف الفِرَق)."""
         colors: dict[int, tuple[float, float, float]] = {}
@@ -253,6 +303,15 @@ class Pipeline:
                 merged.update(event_metrics)
                 if team_by_track is not None:
                     merged["team"] = team_by_track.get(tid)
+
+        # دمج أرقام القمصان المقروءة بالـOCR (المدرب يؤكّدها أو يصحّحها في الواجهة).
+        if self.jersey_reader is not None:
+            for tid, reading in self.jersey_reader.results().items():
+                merged = metrics.get(tid)
+                if merged is None:
+                    continue
+                merged["jersey_number"] = reading.number
+                merged["jersey_confidence"] = reading.confidence
 
         alerts = self.assessor.assess_all(tracks, metrics)
         report = self.report_builder.build(

@@ -18,6 +18,7 @@ export interface StartVisionJobInput {
     { playerId?: string; jerseyNumber?: number; jerseyConfidence?: number }
   >;
   extractClips?: boolean;
+  jerseyOcr?: boolean;
 }
 
 @Injectable()
@@ -34,6 +35,7 @@ export class VisionClient {
         cameraId: input.cameraId,
         assignments: input.assignments ?? {},
         extractClips: input.extractClips ?? true,
+        jerseyOcr: input.jerseyOcr ?? false,
       }),
     });
   }

@@ -206,6 +206,12 @@ def build_session_result(
             continue
         assignment = assignments.get(track_id, {})
         kick_events = raw.get("kick_events") or []
+        jersey_number = assignment.get("jerseyNumber")
+        jersey_confidence = assignment.get("jerseyConfidence")
+        if jersey_number is None:
+            # اقتراح OCR إن وُجد؛ التعيين اليدوي يتقدّم عليه.
+            jersey_number = raw.get("jersey_number")
+            jersey_confidence = raw.get("jersey_confidence")
         metrics = PlayerMetrics(
             avg_speed_mps=_num(raw.get("avg_speed_mps")),
             max_speed_mps=_num(raw.get("max_speed_mps")),
@@ -227,8 +233,8 @@ def build_session_result(
             PlayerResult(
                 track_id=track_id,
                 team=raw.get("team"),
-                jersey_number=assignment.get("jerseyNumber"),
-                jersey_confidence=assignment.get("jerseyConfidence"),
+                jersey_number=jersey_number,
+                jersey_confidence=jersey_confidence,
                 player_id=assignment.get("playerId"),
                 metrics=metrics,
                 alerts=alerts_by_track.get(track_id, []),

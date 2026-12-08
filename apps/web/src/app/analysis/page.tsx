@@ -18,6 +18,7 @@ export default function AnalysisPage() {
   const [academyId, setAcademyId] = useState(DEFAULT_ACADEMY_ID);
   const [videoPath, setVideoPath] = useState('data/soccer.mp4');
   const [extractClips, setExtractClips] = useState(true);
+  const [jerseyOcr, setJerseyOcr] = useState(false);
 
   const [job, setJob] = useState<AnalysisJob | null>(null);
   const [result, setResult] = useState<VisionSessionResult | null>(null);
@@ -77,7 +78,7 @@ export default function AnalysisPage() {
       }
       const data = await apiFetch<{ job: AnalysisJob }>('/analysis-jobs', {
         method: 'POST',
-        body: JSON.stringify({ academyId, videoPath: path, extractClips }),
+        body: JSON.stringify({ academyId, videoPath: path, extractClips, jerseyOcr }),
       });
       setJob(data.job);
     } catch (err) {
@@ -160,6 +161,14 @@ export default function AnalysisPage() {
                 onChange={(e) => setExtractClips(e.target.checked)}
               />
               قصّ اللقطات تلقائيًا
+            </label>
+            <label className="muted" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <input
+                type="checkbox"
+                checked={jerseyOcr}
+                onChange={(e) => setJerseyOcr(e.target.checked)}
+              />
+              قراءة أرقام القمصان (OCR)
             </label>
             <button className="button primary" type="submit" disabled={starting || uploading}>
               {uploading ? 'جارٍ الرفع…' : starting ? 'جارٍ الإنشاء…' : 'ابدأ التحليل'}

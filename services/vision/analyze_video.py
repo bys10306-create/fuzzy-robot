@@ -41,6 +41,7 @@ from src.vision import (
     BallDetector,
     BallTracker,
     CameraMotionEstimator,
+    JerseyNumberReader,
     PlayerDetector,
     PlayerTracker,
     TeamClassifier,
@@ -50,7 +51,7 @@ from src.vision import (
 DEFAULTS = dict(
     max_frames=60, stride=3, start=0, model="n", device="cpu",
     conf=0.35, ppm=30.0, min_players=3, no_motion=False,
-    pitch_calibration=None,
+    pitch_calibration=None, jersey_ocr=False,
 )
 
 
@@ -86,6 +87,9 @@ def build_pipeline(p: SimpleNamespace) -> Pipeline:
         motion_estimator=None if p.no_motion else CameraMotionEstimator(),
         calibration=RunningCalibration(min_players=p.min_players)
         if pitch_calibration is None
+        else None,
+        jersey_reader=JerseyNumberReader()
+        if getattr(p, "jersey_ocr", False)
         else None,
         possession_max_distance_px=90.0,
         min_track_detections=3,   # يسقط الأشباح العابرة من التقرير
@@ -187,6 +191,11 @@ def main() -> None:
         "--calibration",
         help="ملف JSON لمعايرة الملعب: {\"pointsPx\": [[x,y],...4], \"pitchLengthM\": 105, \"pitchWidthM\": 68}",
     )
+    ap.add_argument(
+        "--jersey-ocr",
+        action="store_true",
+        help="قراءة أرقام القمصان بالـOCR (أبطأ؛ يحتاج rapidocr-onnxruntime)",
+    )
     ap.add_argument("--output", help="مسار حفظ التقرير JSON (اختياري)")
     a = ap.parse_args()
 
@@ -204,7 +213,7 @@ def main() -> None:
     p = _params(video=a.video, max_frames=a.max_frames, stride=a.stride, start=a.start,
                 model=a.model, device=a.device, conf=a.conf, ppm=a.ppm,
                 min_players=a.min_players, no_motion=a.no_motion,
-                pitch_calibration=pitch_calibration)
+                pitch_calibration=pitch_calibration, jersey_ocr=a.jersey_ocr)
     rep = analyze(p, progress_cb=print)
     print_report(rep)
 

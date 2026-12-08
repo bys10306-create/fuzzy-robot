@@ -74,10 +74,30 @@ class FakeVision {
   }
 }
 
-function buildController() {
+class FakeVisionWithJersey {
+  constructor(
+    private readonly jerseyNumber = 10,
+    private readonly jerseyConfidence = 0.9,
+  ) {}
+  async start() {
+    return { jobId: 'job-1', status: 'queued' as const, progress: 0 };
+  }
+  async status(jobId: string) {
+    return { jobId, status: 'done' as const, progress: 100 };
+  }
+  async result() {
+    const result = structuredClone(sampleResult);
+    result.players[0].jerseyNumber = this.jerseyNumber;
+    result.players[0].jerseyConfidence = this.jerseyConfidence;
+    return result;
+  }
+}
+
+function buildController(
+  vision: VisionClient = new FakeVision() as unknown as VisionClient,
+) {
   const store = new AnalysisStore(new PgDatabase());
   const players = new PlayersStore(new PgDatabase());
-  const vision = new FakeVision() as unknown as VisionClient;
   const controller = new AnalysisController(store, vision, players);
   return { controller, store, players };
 }
@@ -116,5 +136,47 @@ describe('AnalysisController (recorded MVP)', () => {
   it('rejects a job without academyId or videoPath', async () => {
     const { controller } = buildController();
     await expect(controller.create({ academyId: '', videoPath: '' })).rejects.toThrow();
+  });
+
+  it('auto-assigns a track from its OCR jersey number', async () => {
+    const vision = new FakeVisionWithJersey() as unknown as VisionClient;
+    const { controller, players } = buildController(vision);
+    const player = await players.create({
+      academyId: 'acad-1',
+      firstName: 'أحمد',
+      lastName: 'علي',
+      dob: '2010-01-15',
+      jerseyNumber: 10,
+    });
+
+    const created = await controller.create({
+      academyId: 'acad-1',
+      videoPath: 'data/soccer.mp4',
+    });
+    await controller.get(created.job.id);
+    const { result } = await controller.result(created.job.id);
+
+    expect(result.players[0].playerId).toBe(player.id);
+  });
+
+  it('does not auto-assign below the confidence threshold', async () => {
+    const vision = new FakeVisionWithJersey(10, 0.4) as unknown as VisionClient;
+    const { controller, players } = buildController(vision);
+    await players.create({
+      academyId: 'acad-1',
+      firstName: 'أحمد',
+      lastName: 'علي',
+      dob: '2010-01-15',
+      jerseyNumber: 10,
+    });
+
+    const created = await controller.create({
+      academyId: 'acad-1',
+      videoPath: 'data/soccer.mp4',
+    });
+    await controller.get(created.job.id);
+    const { result } = await controller.result(created.job.id);
+
+    expect(result.players[0].playerId).toBeNull();
   });
 });

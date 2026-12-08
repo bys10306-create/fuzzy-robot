@@ -123,6 +123,7 @@ def run_analysis(
             video=str(video),
             max_frames=max_frames,
             stride=request.stride,
+            jersey_ocr=request.jersey_ocr,
             pitch_calibration=(
                 PitchCalibration.from_corners(
                     request.calibration.points_px,

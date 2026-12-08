@@ -1,7 +1,9 @@
 # الرؤية الحاسوبية والمعالجة
 opencv-python>=4.9
 numpy>=1.26
-ultralytics>=8.1        # YOLOv8 للكشف وتقدير الوضعية (pose)
+ultralytics>=8.1
+# OCR لأرقام القمصان (ONNX، بلا torch) — اختياري: بدونه يُتخطّى الـOCR.
+rapidocr-onnxruntime>=1.4        # YOLOv8 للكشف وتقدير الوضعية (pose)
 
 # الاتصال بالكاميرات
 onvif-zeep>=0.2.12      # اكتشاف/التحكم بكاميرات ONVIF (RTSP عبر OpenCV)

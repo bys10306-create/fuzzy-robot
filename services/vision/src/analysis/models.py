@@ -52,6 +52,9 @@ class AnalysisRequest(BaseModel):
     # معايرة اختيارية لأرضية الملعب (homography) — تتقدّم على تقدير طول اللاعب.
     calibration: PitchCalibrationInput | None = None
 
+    # قراءة أرقام القمصان بالـOCR (أبطأ) — تحتاج محرك OCR في بيئة التشغيل.
+    jersey_ocr: bool = False
+
     extract_clips: bool = True
     clip_pre_sec: float = Field(default=5.0, ge=0, le=30)
     clip_post_sec: float = Field(default=5.0, ge=0, le=30)

@@ -14,6 +14,10 @@ import { AnalysisStore, type AnalysisJobRecord } from './analysis.store';
 import { VisionClient } from './vision.client';
 import { PlayersStore } from '../players/players.store';
 import { RequirePermissions } from '../auth/permissions.decorator';
+import type { VisionSessionResult } from '@faa/contracts';
+
+/** أدنى ثقة OCR لقبول الربط التلقائي بين المسار واللاعب. */
+const AUTO_ASSIGN_MIN_CONFIDENCE = 0.7;
 
 interface CreateJobBody {
   academyId?: string;
@@ -24,6 +28,7 @@ interface CreateJobBody {
     { playerId?: string; jerseyNumber?: number; jerseyConfidence?: number }
   >;
   extractClips?: boolean;
+  jerseyOcr?: boolean;
 }
 
 interface AssignBody {
@@ -60,6 +65,7 @@ export class AnalysisController {
         cameraId: job.cameraId,
         assignments: body.assignments,
         extractClips: body.extractClips ?? true,
+        jerseyOcr: body.jerseyOcr ?? false,
       });
     } catch (error) {
       await this.store.update(job.id, {
@@ -157,10 +163,39 @@ export class AnalysisController {
 
     if (status.status === 'done' && !job.result) {
       const result = await this.vision.result(id);
+      await this.autoAssignPlayers(job, result);
       await this.store.update(id, { result });
     }
 
     return (await this.store.get(id)) ?? job;
+  }
+
+  /**
+   * ربط تلقائي مقترح: مسار قرأ OCR رقم قميصه بثقة كافية → لاعب بنفس الرقم
+   * في نفس الأكاديمية. المدرب يبقى قادرًا على التصحيح من الواجهة.
+   */
+  private async autoAssignPlayers(
+    job: AnalysisJobRecord,
+    result: VisionSessionResult,
+  ): Promise<void> {
+    for (const track of result.players) {
+      if (track.playerId || track.jerseyNumber === null || track.jerseyNumber === undefined) {
+        continue;
+      }
+      if ((track.jerseyConfidence ?? 0) < AUTO_ASSIGN_MIN_CONFIDENCE) {
+        continue;
+      }
+      const player = await this.players.findByJersey(job.academyId, track.jerseyNumber);
+      if (!player) {
+        continue;
+      }
+      track.playerId = player.id;
+      for (const clip of result.clips) {
+        if (clip.trackId === track.trackId) {
+          clip.playerId = player.id;
+        }
+      }
+    }
   }
 
   private publicJob(job: AnalysisJobRecord) {

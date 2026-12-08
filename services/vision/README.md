@@ -53,7 +53,8 @@ python analyze_video.py clip.mp4 --model m --output report.json   # نموذج �
 
 يقبل أي مصدر يفتحه OpenCV: ملف (mp4/mov/avi...)، رابط RTSP، أو فهرس كاميرا.
 أهم الخيارات: `--max-frames` عدد الإطارات، `--stride` كل كم إطار، `--start` إطار البداية،
-`--model n|s|m|l` حجم الدقّة، `--output` حفظ JSON، `--no-motion` تعطيل تعويض الحركة.
+`--model n|s|m|l` حجم الدقّة، `--output` حفظ JSON، `--no-motion` تعطيل تعويض الحركة،
+`--jersey-ocr` قراءة أرقام القمصان (أبطأ، يحتاج `rapidocr-onnxruntime`).
 
 لمعايرة الملعب بدقة (بدل تقدير طول اللاعب) مرّر 4 نقاط أرضية في ملف JSON:
 
