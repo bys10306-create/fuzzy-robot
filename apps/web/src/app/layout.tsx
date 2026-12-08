@@ -21,6 +21,7 @@ export default function RootLayout({
           <nav className="nav">
             <a href="/players">اللاعبون</a>
             <a href="/analysis">تحليل جديد</a>
+            <a href="/alerts">التنبيهات</a>
             <a href="/compare">مقارنة</a>
             <a href="/analysis">التقارير</a>
             <AuthNav />

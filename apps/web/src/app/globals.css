@@ -384,6 +384,31 @@ a {
   color: #ff6b6b;
 }
 
+/* --- Proactive alerts --- */
+.alert-list {
+  display: grid;
+  gap: 10px;
+}
+
+.alert-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel-2);
+}
+
+.alert-severity {
+  padding: 4px 10px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 /* --- Cards & links --- */
 .card-link {
   display: inline-block;
