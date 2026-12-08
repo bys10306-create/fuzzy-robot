@@ -1,4 +1,5 @@
 import type { VisionSessionResult } from '@faa/contracts';
+import { isTokenExpired, loadTokens } from './auth';
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000';
 export const VISION_URL = process.env.NEXT_PUBLIC_VISION_URL ?? 'http://localhost:8000';
@@ -83,10 +84,23 @@ export interface PlayerSummary {
   } | null;
 }
 
+/** ترويسة Bearer من جلسة Keycloak المخزّنة (فارغة في وضع التطوير). */
+export function authHeaders(): Record<string, string> {
+  if (typeof window === 'undefined') return {};
+  const tokens = loadTokens(window.sessionStorage);
+  return tokens && !isTokenExpired(tokens)
+    ? { authorization: `Bearer ${tokens.accessToken}` }
+    : {};
+}
+
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_URL}${path}`, {
     ...init,
-    headers: { 'content-type': 'application/json', ...(init?.headers ?? {}) },
+    headers: {
+      'content-type': 'application/json',
+      ...authHeaders(),
+      ...(init?.headers ?? {}),
+    },
     cache: 'no-store',
   });
   if (!response.ok) {
@@ -106,6 +120,7 @@ export async function uploadVideo(file: File): Promise<{ video: UploadedVideo }>
 
   const response = await fetch(`${API_URL}/videos`, {
     method: 'POST',
+    headers: authHeaders(),
     body: form,
   });
   if (!response.ok) {

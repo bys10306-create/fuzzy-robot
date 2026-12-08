@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { AuthNav } from './auth-nav';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -21,6 +22,7 @@ export default function RootLayout({
             <a href="/players">اللاعبون</a>
             <a href="/analysis">تحليل جديد</a>
             <a href="/analysis">التقارير</a>
+            <AuthNav />
           </nav>
         </header>
         {children}

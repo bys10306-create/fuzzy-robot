@@ -1,4 +1,5 @@
 import { BadRequestException, Body, Controller, Get, Inject, Param, Post, Query } from '@nestjs/common';
+import { RequirePermissions } from '../auth/permissions.decorator';
 import { PlayersStore } from './players.store';
 
 interface CreatePlayerBody {
@@ -18,16 +19,19 @@ export class PlayersController {
   constructor(@Inject(PlayersStore) private readonly store: PlayersStore) {}
 
   @Get()
+  @RequirePermissions('player:read')
   async list(@Query('academyId') academyId?: string) {
     return { players: await this.store.list(academyId) };
   }
 
   @Get(':id')
+  @RequirePermissions('player:read')
   async get(@Param('id') id: string) {
     return { player: await this.store.get(id) };
   }
 
   @Post()
+  @RequirePermissions('player:write')
   async create(@Body() body: CreatePlayerBody) {
     if (!body.academyId || !body.firstName || !body.lastName) {
       throw new BadRequestException('academyId و firstName و lastName مطلوبة');

@@ -1,5 +1,6 @@
 import { Controller, Get, Inject, Param } from '@nestjs/common';
 import type { VisionPlayerResult } from '@faa/contracts';
+import { RequirePermissions } from '../auth/permissions.decorator';
 import { AnalysisStore } from './analysis.store';
 
 interface PlayerSessionEntry {
@@ -14,6 +15,7 @@ export class PlayerAnalysisController {
   constructor(@Inject(AnalysisStore) private readonly store: AnalysisStore) {}
 
   @Get(':id/analysis')
+  @RequirePermissions('player:read')
   async playerAnalysis(@Param('id') playerId: string) {
     const byJob = new Map<string, PlayerSessionEntry[]>();
     for (const entry of await this.sessionsFor(playerId)) {
@@ -54,6 +56,7 @@ export class PlayerAnalysisController {
    * التجميع الطولي. لا نعيد حساب أي مقياس هنا، بل نجمع مخرجات Python فقط.
    */
   @Get(':id/summary')
+  @RequirePermissions('player:read')
   async playerSummary(@Param('id') playerId: string) {
     // جلسة واحدة لكل مهمة، حتى لو رُبط أكثر من مسار باللاعب في نفس المهمة.
     const perJob = new Map<string, PlayerSessionEntry>();

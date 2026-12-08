@@ -393,7 +393,7 @@ VisionSessionResult (JSON) → API
 **قاعدة:** كل ما نبنيه هنا يجب أن يعمل على ملف فيديو، وليس على كاميرا حيّة.
 
 **API (NestJS):**
-- [ ] وحدة `auth` — التحقق من JWT الصادر من Keycloak + حراسات الصلاحيات من `ROLE_PERMISSIONS`.
+- [x] وحدة `auth` — التحقق من JWT الصادر من Keycloak عبر JWKS + حارس صلاحيات عام (`@RequirePermissions`/`@Public`) + منع الوصول لأكاديمية أخرى عبر claim `academy_id`، وشاشة دخول الويب (Authorization Code + PKCE) — مُجرَّبة محليًا على Keycloak حقيقي.
 - [ ] وحدة `academies` — قراءة/تحديث إعدادات الأكاديمية.
 - [ ] وحدة `players` — CRUD + بحث + ترقيم صفحات + فلترة (عمر/مركز/فريق) + `jerseyNumber`.
 - [ ] وحدة `teams` و`seasons`.

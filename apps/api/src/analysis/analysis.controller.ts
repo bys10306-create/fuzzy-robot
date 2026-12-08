@@ -13,6 +13,7 @@ import {
 import { AnalysisStore, type AnalysisJobRecord } from './analysis.store';
 import { VisionClient } from './vision.client';
 import { PlayersStore } from '../players/players.store';
+import { RequirePermissions } from '../auth/permissions.decorator';
 
 interface CreateJobBody {
   academyId?: string;
@@ -39,6 +40,7 @@ export class AnalysisController {
   ) {}
 
   @Post()
+  @RequirePermissions('video:upload')
   async create(@Body() body: CreateJobBody) {
     if (!body.academyId || !body.videoPath) {
       throw new BadRequestException('academyId و videoPath مطلوبان');
@@ -71,6 +73,7 @@ export class AnalysisController {
   }
 
   @Get()
+  @RequirePermissions('video:read')
   async list(@Query('academyId') academyId?: string) {
     return {
       jobs: (await this.store.list(academyId)).map((job) => this.publicJob(job)),
@@ -78,12 +81,14 @@ export class AnalysisController {
   }
 
   @Get(':id')
+  @RequirePermissions('video:read')
   async get(@Param('id') id: string) {
     const job = await this.refresh(id);
     return { job: this.publicJob(job) };
   }
 
   @Get(':id/result')
+  @RequirePermissions('video:read')
   async result(@Param('id') id: string) {
     const job = await this.refresh(id);
     if (job.status === 'failed') {
@@ -96,6 +101,7 @@ export class AnalysisController {
   }
 
   @Post(':id/tracks/:trackId/assign')
+  @RequirePermissions('player:write')
   async assign(
     @Param('id') id: string,
     @Param('trackId') trackIdParam: string,

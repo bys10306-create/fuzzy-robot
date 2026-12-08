@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { mkdirSync } from 'node:fs';
+import { RequirePermissions } from '../auth/permissions.decorator';
 import {
   ALLOWED_VIDEO_EXTENSIONS,
   VideosStorage,
@@ -25,6 +26,7 @@ export class VideosController {
 
   /** معلومات الرفع للتشخيص (المجلد، الحد الأقصى، الصيغ المسموحة). */
   @Get()
+  @RequirePermissions('video:read')
   info() {
     return {
       uploadDirectory: this.storage.directory,
@@ -38,6 +40,7 @@ export class VideosController {
    * التخزين المحلي هو مسار التطوير؛ يُستبدل برفع MinIO الموقّع عند توفر البنية التحتية.
    */
   @Post()
+  @RequirePermissions('video:upload')
   @UseInterceptors(
     FileInterceptor('file', {
       dest: resolveUploadDir(process.env.VIDEO_UPLOAD_DIR),

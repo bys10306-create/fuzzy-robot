@@ -201,6 +201,34 @@ a {
   color: var(--text);
 }
 
+/* --- Auth (Keycloak session in the header) --- */
+.auth-hint {
+  padding: 8px 10px;
+  color: var(--muted);
+  font-size: 13px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+}
+
+.auth-user {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.link-button {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
 /* --- Cards & links --- */
 .card-link {
   display: inline-block;
