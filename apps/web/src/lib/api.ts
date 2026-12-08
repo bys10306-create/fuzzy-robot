@@ -30,6 +30,17 @@ export interface UploadedVideo {
   sizeBytes: number;
 }
 
+export interface LoadRecord {
+  id: string;
+  academyId: string;
+  playerId: string;
+  date: string;
+  rpe: number;
+  durationMin: number;
+  load: number;
+  createdAt: string;
+}
+
 export interface AnalysisJob {
   id: string;
   academyId: string;

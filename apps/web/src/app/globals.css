@@ -367,6 +367,23 @@ a {
   background: var(--panel-2);
 }
 
+/* --- Injury-risk zones --- */
+.zone-low {
+  color: var(--muted);
+}
+
+.zone-moderate {
+  color: var(--accent);
+}
+
+.zone-high {
+  color: #f5b74e;
+}
+
+.zone-critical {
+  color: #ff6b6b;
+}
+
 /* --- Cards & links --- */
 .card-link {
   display: inline-block;

@@ -11,6 +11,7 @@ import { API_MIGRATIONS, DEFAULT_ACADEMY_ID, ensureApiSchema } from './schema';
 import { tenantContext } from './tenant-context';
 import { PlayersStore } from '../players/players.store';
 import { AnalysisStore } from '../analysis/analysis.store';
+import { LoadsStore } from '../loads/loads.store';
 
 /**
  * اختبار تكامل على Postgres حقيقي (محمول، بلا Docker).
@@ -130,8 +131,36 @@ describe('Postgres persistence', () => {
     expect(await reloaded.update('22222222-2222-2222-2222-222222222222', { progress: 5 })).toBeUndefined();
   });
 
-  it('records applied migrations and skips them on re-run', async () => {
-    const rows = await db!.query<{ version: string }>(
+  it('persists training loads for a player', async () => {
+    const players = new PlayersStore(db!);
+    const player = await players.create({
+      academyId: DEFAULT_ACADEMY_ID,
+      firstName: 'حمل',
+      lastName: 'تجربة',
+      dob: '2010-01-01',
+      jerseyNumber: 30,
+    });
+    const loads = new LoadsStore(db!);
+    const created = await loads.create({
+      academyId: DEFAULT_ACADEMY_ID,
+      playerId: player.id,
+      date: '2026-12-01',
+      rpe: 6,
+      durationMin: 50,
+    });
+    expect(created.load).toBe(300);
+
+    const reloaded = new LoadsStore(db!);
+    const listed = await reloaded.list(player.id, DEFAULT_ACADEMY_ID);
+    expect(listed[0]).toMatchObject({
+      id: created.id,
+      rpe: 6,
+      durationMin: 50,
+      load: 300,
+    });
+  });
+
+  it('records applied migrations and skips them on re-run', async () => {    const rows = await db!.query<{ version: string }>(
       "SELECT version FROM schema_migrations WHERE version = '001_api_core'",
     );
     expect(rows).toHaveLength(1);

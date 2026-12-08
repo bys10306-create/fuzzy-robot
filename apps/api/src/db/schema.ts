@@ -124,12 +124,47 @@ CREATE POLICY analysis_job_tenant_isolation ON analysis_job
 `;
 
 /**
+ * أحمال التدريب (MVP): صف لكل لاعب/جلسة بحمل = RPE × الدقائق.
+ *
+ * ملاحظة: هذا جدول مبسّط مؤقتًا. عند بناء وحدة التدريب الكاملة يُدمج مع
+ * `training_session`/`training_player` في المخطط الأساسي.
+ */
+const PLAYER_LOAD_SQL = `
+CREATE TABLE IF NOT EXISTS player_load (
+    id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    academy_id    UUID NOT NULL REFERENCES academy(id) ON DELETE CASCADE,
+    player_id     UUID NOT NULL REFERENCES player(id) ON DELETE CASCADE,
+    load_date     DATE NOT NULL,
+    rpe           SMALLINT NOT NULL CHECK (rpe BETWEEN 1 AND 10),
+    duration_min  SMALLINT NOT NULL CHECK (duration_min BETWEEN 1 AND 600),
+    load          NUMERIC(8,2) NOT NULL,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_player_load_player
+    ON player_load(player_id, load_date DESC);
+
+ALTER TABLE player_load ENABLE ROW LEVEL SECURITY;
+ALTER TABLE player_load FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS player_load_tenant_isolation ON player_load;
+CREATE POLICY player_load_tenant_isolation ON player_load
+    USING (
+        current_setting('app.is_admin', true) = 'true'
+        OR academy_id = NULLIF(current_setting('app.academy_id', true), '')::uuid
+    )
+    WITH CHECK (
+        current_setting('app.is_admin', true) = 'true'
+        OR academy_id = NULLIF(current_setting('app.academy_id', true), '')::uuid
+    );
+`;
+
+/**
  * ترحيلات API بالترتيب. كل تعديل مخطط جديد يُضاف كإصدار جديد ولا يُعدَّل
  * القديم بعد تطبيقه في بيئة حقيقية.
  */
 export const API_MIGRATIONS: Migration[] = [
   { version: '001_api_core', sql: SCHEMA_SQL },
   { version: '002_tenant_rls', sql: TENANT_RLS_SQL },
+  { version: '003_player_load', sql: PLAYER_LOAD_SQL },
 ];
 
 /**

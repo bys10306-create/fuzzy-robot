@@ -1,16 +1,18 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
 import {
   apiFetch,
   clipUrl,
   thumbnailUrl,
+  type LoadRecord,
   type Player,
   type PlayerSession,
   type PlayerSummary,
 } from '@/lib/api';
 import { scaleSeries, toPolyline } from '@/lib/chart';
+import { buildLoadRisk } from '@/lib/loads';
 
 function signed(value: number, digits = 1): string {
   const sign = value > 0 ? '+' : '';
@@ -23,6 +25,11 @@ export default function PlayerFilePage() {
   const [player, setPlayer] = useState<Player | null>(null);
   const [sessions, setSessions] = useState<PlayerSession[]>([]);
   const [summary, setSummary] = useState<PlayerSummary | null>(null);
+  const [loads, setLoads] = useState<LoadRecord[]>([]);
+  const [loadDate, setLoadDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [loadRpe, setLoadRpe] = useState('5');
+  const [loadMinutes, setLoadMinutes] = useState('60');
+  const [loadMessage, setLoadMessage] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
 
@@ -30,14 +37,16 @@ export default function PlayerFilePage() {
     async function load() {
       setLoading(true);
       try {
-        const [playerData, analysisData, summaryData] = await Promise.all([
+        const [playerData, analysisData, summaryData, loadsData] = await Promise.all([
           apiFetch<{ player: Player }>(`/players/${id}`),
           apiFetch<{ sessions: PlayerSession[] }>(`/players/${id}/analysis`),
           apiFetch<PlayerSummary>(`/players/${id}/summary`),
+          apiFetch<{ loads: LoadRecord[] }>(`/players/${id}/loads`),
         ]);
         setPlayer(playerData.player);
         setSessions(analysisData.sessions);
         setSummary(summaryData);
+        setLoads(loadsData.loads);
       } catch (err) {
         setError((err as Error).message);
       } finally {
@@ -46,6 +55,29 @@ export default function PlayerFilePage() {
     }
     if (id) void load();
   }, [id]);
+
+  const risk = useMemo(() => buildLoadRisk(loads, id), [loads, id]);
+
+  async function addLoad(event: React.FormEvent) {
+    event.preventDefault();
+    if (!player) return;
+    setLoadMessage('');
+    try {
+      const data = await apiFetch<{ load: LoadRecord }>(`/players/${id}/loads`, {
+        method: 'POST',
+        body: JSON.stringify({
+          academyId: player.academyId,
+          date: loadDate,
+          rpe: Number(loadRpe),
+          durationMin: Number(loadMinutes),
+        }),
+      });
+      setLoads((current) => [data.load, ...current]);
+      setLoadMessage('أُضيف الحمل.');
+    } catch (err) {
+      setLoadMessage((err as Error).message);
+    }
+  }
 
   if (loading) {
     return (
@@ -125,6 +157,121 @@ export default function PlayerFilePage() {
           )}
         </section>
       )}
+
+      <section className="panel">
+        <h2>أحمال التدريب وخطر الإصابة</h2>
+        {risk ? (
+          <>
+            <div className="stat-grid">
+              <div className="stat">
+                <span>ACWR</span>
+                <strong>{risk.acwr?.toFixed(2) ?? '—'}</strong>
+              </div>
+              <div className="stat">
+                <span>المنطقة</span>
+                <strong className={`zone-${risk.zone ?? 'none'}`}>{risk.zoneLabel}</strong>
+              </div>
+              <div className="stat">
+                <span>حمل الأسبوع</span>
+                <strong>{risk.weeklyLoad}</strong>
+              </div>
+              <div className="stat">
+                <span>الرتابة</span>
+                <strong>{risk.monotony.toFixed(2)}</strong>
+              </div>
+              <div className="stat">
+                <span>الإجهاد</span>
+                <strong>{risk.strain.toFixed(0)}</strong>
+              </div>
+              <div className="stat">
+                <span>مستوى الخطر</span>
+                <strong className={`zone-${risk.riskLevel}`}>{risk.riskLabel}</strong>
+              </div>
+            </div>
+            {risk.factors.length > 0 && (
+              <ul className="muted" style={{ marginTop: 10 }}>
+                {risk.factors.map((factor) => (
+                  <li key={factor}>{factor}</li>
+                ))}
+              </ul>
+            )}
+          </>
+        ) : (
+          <p className="muted">
+            أدخل أحمال التدريب (RPE × الدقائق) لحساب ACWR وخطر الإصابة.
+          </p>
+        )}
+
+        <form onSubmit={addLoad} style={{ marginTop: 16 }}>
+          <div className="form-grid">
+            <div className="field">
+              <label htmlFor="loadDate">التاريخ</label>
+              <input
+                id="loadDate"
+                type="date"
+                value={loadDate}
+                onChange={(e) => setLoadDate(e.target.value)}
+                required
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="loadRpe">RPE (1–10)</label>
+              <input
+                id="loadRpe"
+                type="number"
+                min={1}
+                max={10}
+                value={loadRpe}
+                onChange={(e) => setLoadRpe(e.target.value)}
+                required
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="loadMinutes">الدقائق</label>
+              <input
+                id="loadMinutes"
+                type="number"
+                min={1}
+                max={600}
+                value={loadMinutes}
+                onChange={(e) => setLoadMinutes(e.target.value)}
+                required
+              />
+            </div>
+          </div>
+          <div className="form-actions">
+            <button className="button primary" type="submit">
+              أضف الحمل
+            </button>
+            {loadMessage && <span className="muted">{loadMessage}</span>}
+          </div>
+        </form>
+
+        {loads.length > 0 && (
+          <div className="table-wrap" style={{ marginTop: 12 }}>
+            <table>
+              <thead>
+                <tr>
+                  <th>التاريخ</th>
+                  <th>RPE</th>
+                  <th>الدقائق</th>
+                  <th>الحمل</th>
+                </tr>
+              </thead>
+              <tbody>
+                {loads.slice(0, 10).map((entry) => (
+                  <tr key={entry.id}>
+                    <td>{entry.date}</td>
+                    <td>{entry.rpe}</td>
+                    <td>{entry.durationMin}</td>
+                    <td>{entry.load}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
       {sessions.length > 1 &&
         (() => {
