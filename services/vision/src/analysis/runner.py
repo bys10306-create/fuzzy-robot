@@ -13,6 +13,7 @@ from typing import Any, Callable
 import cv2
 
 from src.analysis.models import AnalysisRequest
+from src.analytics.homography import PitchCalibration
 from src.clips import extract_clips
 from src.contracts import SourceInfo, VisionSessionResult, build_session_result
 
@@ -122,6 +123,15 @@ def run_analysis(
             video=str(video),
             max_frames=max_frames,
             stride=request.stride,
+            pitch_calibration=(
+                PitchCalibration.from_corners(
+                    request.calibration.points_px,
+                    pitch_length_m=request.calibration.pitch_length_m,
+                    pitch_width_m=request.calibration.pitch_width_m,
+                )
+                if request.calibration
+                else None
+            ),
         )
         report = _analyze(params, progress_cb=analyze_progress)
     else:
@@ -160,7 +170,10 @@ def run_analysis(
     if not assignments:
         warnings.append("لم يتم تعيين أي مسار إلى لاعب؛ النتائج بالمعرّفات فقط.")
     ppm = report.get("_ppm")
-    if not ppm:
+    method = report.get("_calibration_method") or (
+        "player_height" if ppm else "fallback"
+    )
+    if method == "fallback":
         warnings.append("المعايرة احتياطية (طول اللاعب)؛ الدقة قد تنخفض.")
     if events and not clips:
         warnings.append("لم تُنتج لقطات رغم وجود أحداث مرشّحة.")
@@ -183,7 +196,7 @@ def run_analysis(
         clips=clips,
         calibration={
             "pixelsPerMeter": float(ppm) if ppm else None,
-            "method": "player_height" if ppm else "fallback",
+            "method": method,
         },
         warnings=warnings,
         model_versions={"detector": "yolov8n.pt", "pose": "yolov8n-pose.pt"},

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import logging
 
+from src.analytics.homography import PitchCalibration
 from src.common.types import Detection, PlayerTrack
 
 logger = logging.getLogger(__name__)
@@ -50,9 +51,13 @@ class PerformanceAnalyzer:
         pixels_per_meter: float,
         analytics_config: dict | None = None,
         sprint_speed_mps: float = 7.0,
+        pitch_calibration: PitchCalibration | None = None,
     ) -> None:
         # معايرة تحويل البكسل→متر (تُؤخذ من cameras[].pixels_per_meter)
         self.pixels_per_meter = float(pixels_per_meter) if pixels_per_meter else 1.0
+        # عند توفّر homography للملعب تتقدّم على مقياس طول اللاعب الثابت،
+        # لأن المقياس يتغيّر مع الموضع بسبب المنظور.
+        self.pitch_calibration = pitch_calibration
         analytics_config = analytics_config or {}
         # نافذة التنعيم المتحرّك للسرعة (بعدد العيّنات)؛ 1 = بلا تنعيم
         self.smoothing_window = max(1, int(analytics_config.get("smoothing_window", 1) or 1))
@@ -107,9 +112,11 @@ class PerformanceAnalyzer:
         """مركز صندوق الكشف بالبكسل."""
         return detection.bbox.center
 
-    def _px_to_m(self, dist_px: float) -> float:
-        """تحويل مسافة بالبكسل إلى متر عبر المعايرة."""
-        return dist_px / self.pixels_per_meter
+    def _distance_m(self, a: tuple[float, float], b: tuple[float, float]) -> float:
+        """تحويل مسافة بين موضعين إلى متر (عبر homography إن توفّرت)."""
+        if self.pitch_calibration is not None:
+            return self.pitch_calibration.distance_m(a, b)
+        return _euclidean(a, b) / self.pixels_per_meter
 
     def _instant_speeds(
         self,
@@ -126,16 +133,16 @@ class PerformanceAnalyzer:
             dt = timestamps[i] - timestamps[i - 1]
             if dt <= 0:
                 continue  # أزمنة متساوية أو غير متصاعدة: لا سرعة لهذه الفجوة
-            dist_m = self._px_to_m(_euclidean(centers[i - 1], centers[i]))
+            dist_m = self._distance_m(centers[i - 1], centers[i])
             speeds.append(dist_m / dt)
         return speeds
 
     def _total_distance(self, centers: list[tuple[float, float]]) -> float:
         """مجموع المسافات (متر) بين المواضع المتتالية على المسار كاملاً."""
-        total_px = 0.0
+        total_m = 0.0
         for i in range(1, len(centers)):
-            total_px += _euclidean(centers[i - 1], centers[i])
-        return self._px_to_m(total_px)
+            total_m += self._distance_m(centers[i - 1], centers[i])
+        return total_m
 
     @staticmethod
     def _moving_average(values: list[float], window: int) -> list[float]:
@@ -223,7 +230,7 @@ class PerformanceAnalyzer:
             dt = timestamps[i] - timestamps[i - 1]
             if dt <= 0:
                 continue
-            speed = self._px_to_m(_euclidean(centers[i - 1], centers[i])) / dt
+            speed = self._distance_m(centers[i - 1], centers[i]) / dt
             if speed > best_speed:
                 best_speed = speed
                 best_time = timestamps[i]

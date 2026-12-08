@@ -18,6 +18,16 @@ class TrackAssignment(BaseModel):
     jersey_confidence: float | None = Field(default=None, ge=0, le=1)
 
 
+class PitchCalibrationInput(BaseModel):
+    """معايرة أرضية الملعب: أربع نقاط بكسل تقابل مستطيل الملعب بالأمتار."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    points_px: list[tuple[float, float]] = Field(min_length=4, max_length=4)
+    pitch_length_m: float = Field(default=105.0, gt=0)
+    pitch_width_m: float = Field(default=68.0, gt=0)
+
+
 class AnalysisRequest(BaseModel):
     """طلب تحليل ملف فيديو مسجّل.
 
@@ -38,6 +48,9 @@ class AnalysisRequest(BaseModel):
     stride: int = Field(default=3, ge=1, le=10)
 
     assignments: dict[str, TrackAssignment] = Field(default_factory=dict)
+
+    # معايرة اختيارية لأرضية الملعب (homography) — تتقدّم على تقدير طول اللاعب.
+    calibration: PitchCalibrationInput | None = None
 
     extract_clips: bool = True
     clip_pre_sec: float = Field(default=5.0, ge=0, le=30)

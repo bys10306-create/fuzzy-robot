@@ -55,6 +55,16 @@ python analyze_video.py clip.mp4 --model m --output report.json   # نموذج �
 أهم الخيارات: `--max-frames` عدد الإطارات، `--stride` كل كم إطار، `--start` إطار البداية،
 `--model n|s|m|l` حجم الدقّة، `--output` حفظ JSON، `--no-motion` تعطيل تعويض الحركة.
 
+لمعايرة الملعب بدقة (بدل تقدير طول اللاعب) مرّر 4 نقاط أرضية في ملف JSON:
+
+```json
+{ "pointsPx": [[120, 480], [880, 500], [900, 120], [100, 100]], "pitchLengthM": 105, "pitchWidthM": 68 }
+```
+
+```bash
+python analyze_video.py data/soccer.mp4 --calibration pitch.json
+```
+
 ### ب) بثّ مباشر متعدّد الكاميرات + API
 
 ```bash
