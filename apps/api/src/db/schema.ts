@@ -1,4 +1,5 @@
 import type { SqlDatabase } from './database';
+import { runMigrations, type Migration } from './migrator';
 
 /**
  * أكاديمية افتراضية للتطوير: تُزرع عند تشغيل API على Postgres حتى تعمل
@@ -87,10 +88,55 @@ CREATE INDEX IF NOT EXISTS idx_analysis_job_status
 `;
 
 /**
+ * عزل الأكاديميات على مستوى قاعدة البيانات (RLS).
+ *
+ * استعلامات التطبيق تضبط محليًا في المعاملة:
+ *   app.academy_id = معرّف أكاديمية المستخدم
+ *   app.is_admin   = 'true' لتجاوز الإدارة/التطوير
+ * بلا هذين الإعدادين لا يرى الاتصال أي صف من الجداول المحمية (رفض افتراضي).
+ */
+const TENANT_RLS_SQL = `
+ALTER TABLE player ENABLE ROW LEVEL SECURITY;
+ALTER TABLE player FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS player_tenant_isolation ON player;
+CREATE POLICY player_tenant_isolation ON player
+    USING (
+        current_setting('app.is_admin', true) = 'true'
+        OR academy_id = NULLIF(current_setting('app.academy_id', true), '')::uuid
+    )
+    WITH CHECK (
+        current_setting('app.is_admin', true) = 'true'
+        OR academy_id = NULLIF(current_setting('app.academy_id', true), '')::uuid
+    );
+
+ALTER TABLE analysis_job ENABLE ROW LEVEL SECURITY;
+ALTER TABLE analysis_job FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS analysis_job_tenant_isolation ON analysis_job;
+CREATE POLICY analysis_job_tenant_isolation ON analysis_job
+    USING (
+        current_setting('app.is_admin', true) = 'true'
+        OR academy_id = NULLIF(current_setting('app.academy_id', true), '')::uuid
+    )
+    WITH CHECK (
+        current_setting('app.is_admin', true) = 'true'
+        OR academy_id = NULLIF(current_setting('app.academy_id', true), '')::uuid
+    );
+`;
+
+/**
+ * ترحيلات API بالترتيب. كل تعديل مخطط جديد يُضاف كإصدار جديد ولا يُعدَّل
+ * القديم بعد تطبيقه في بيئة حقيقية.
+ */
+export const API_MIGRATIONS: Migration[] = [
+  { version: '001_api_core', sql: SCHEMA_SQL },
+  { version: '002_tenant_rls', sql: TENANT_RLS_SQL },
+];
+
+/**
  * يضمن وجود الجداول والأكاديمية الافتراضية. قابل لإعادة التنفيذ بأمان.
  */
 export async function ensureApiSchema(db: SqlDatabase): Promise<void> {
-  await db.query(SCHEMA_SQL);
+  await runMigrations(db, API_MIGRATIONS);
   await db.query(
     `INSERT INTO academy (id, name, slug, country, city)
      VALUES ($1, $2, $3, $4, $5)

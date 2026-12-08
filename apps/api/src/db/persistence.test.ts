@@ -1,11 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import EmbeddedPostgres from 'embedded-postgres';
+import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { VisionSessionResult } from '@faa/contracts';
 import { PgDatabase } from './database';
-import { DEFAULT_ACADEMY_ID, ensureApiSchema } from './schema';
+import { runMigrations } from './migrator';
+import { API_MIGRATIONS, DEFAULT_ACADEMY_ID, ensureApiSchema } from './schema';
+import { tenantContext } from './tenant-context';
 import { PlayersStore } from '../players/players.store';
 import { AnalysisStore } from '../analysis/analysis.store';
 
@@ -39,6 +42,13 @@ describe('Postgres persistence', () => {
     process.env.DATABASE_URL = `postgresql://postgres:postgres@localhost:${port}/faa_test`;
     db = new PgDatabase();
     await ensureApiSchema(db);
+
+    // دور تطبيق محدود (غير مالك) لاختبار RLS فعليًا: المالك/السوبر يوزر يتجاوز السياسات.
+    await db.query("CREATE ROLE faa_app LOGIN PASSWORD 'faa_app'");
+    await db.query('GRANT USAGE ON SCHEMA public TO faa_app');
+    await db.query(
+      'GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO faa_app',
+    );
   }, 180_000);
 
   afterAll(async () => {
@@ -118,6 +128,95 @@ describe('Postgres persistence', () => {
     expect(listed[0].id).toBe(created.id);
 
     expect(await reloaded.update('22222222-2222-2222-2222-222222222222', { progress: 5 })).toBeUndefined();
+  });
+
+  it('records applied migrations and skips them on re-run', async () => {
+    const rows = await db!.query<{ version: string }>(
+      "SELECT version FROM schema_migrations WHERE version = '001_api_core'",
+    );
+    expect(rows).toHaveLength(1);
+
+    expect(await runMigrations(db!, API_MIGRATIONS)).toEqual([]);
+  });
+
+  it('applies a new migration once and rolls back a failing one', async () => {
+    const create = [{ version: '900_test_create', sql: 'CREATE TABLE t900 (id INT)' }];
+    expect(await runMigrations(db!, create)).toEqual(['900_test_create']);
+    expect(await runMigrations(db!, create)).toEqual([]);
+
+    await expect(
+      runMigrations(db!, [
+        {
+          version: '901_bad',
+          sql: 'CREATE TABLE t901 (id INT); SELECT * FROM missing_table;',
+        },
+      ]),
+    ).rejects.toThrow();
+
+    const applied = await db!.query<{ version: string }>(
+      "SELECT version FROM schema_migrations WHERE version = '901_bad'",
+    );
+    expect(applied).toHaveLength(0);
+    const table = await db!.query(
+      "SELECT 1 FROM information_schema.tables WHERE table_name = 't901'",
+    );
+    expect(table).toHaveLength(0);
+  });
+
+  it('enforces academy isolation with row-level security', async () => {
+    const otherAcademy = '33333333-3333-3333-3333-333333333333';
+    await db!.query(
+      `INSERT INTO academy (id, name, slug, country)
+       VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
+      [otherAcademy, 'Other Academy', 'other-academy', 'SAU'],
+    );
+    await db!.query(
+      `INSERT INTO player (id, academy_id, first_name, last_name, dob, jersey_number)
+       VALUES ($1, $2, 'Tenant', 'A', '2010-01-01', 21),
+              ($3, $4, 'Tenant', 'B', '2010-01-01', 22)`,
+      [randomUUID(), DEFAULT_ACADEMY_ID, randomUUID(), otherAcademy],
+    );
+
+    const previousUrl = process.env.DATABASE_URL;
+    process.env.DATABASE_URL = `postgresql://faa_app:faa_app@localhost:${port}/faa_test`;
+    const appDb = new PgDatabase();
+    process.env.DATABASE_URL = previousUrl;
+
+    try {
+      const asAcademy = (academyId: string) =>
+        tenantContext.run({ academyId, isAdmin: false }, () =>
+          appDb.query<{ academy_id: string }>('SELECT academy_id FROM player'),
+        );
+
+      const rowsA = await asAcademy(DEFAULT_ACADEMY_ID);
+      expect(rowsA.length).toBeGreaterThan(0);
+      expect(rowsA.every((row) => row.academy_id === DEFAULT_ACADEMY_ID)).toBe(true);
+
+      const rowsB = await asAcademy(otherAcademy);
+      expect(rowsB.length).toBeGreaterThan(0);
+      expect(rowsB.every((row) => row.academy_id === otherAcademy)).toBe(true);
+
+      const rowsAdmin = await tenantContext.run({ isAdmin: true }, () =>
+        appDb.query('SELECT academy_id FROM player'),
+      );
+      expect(rowsAdmin).toHaveLength(rowsA.length + rowsB.length);
+
+      // بلا سياق: رفض افتراضي (لا صفوف).
+      expect(await appDb.query('SELECT academy_id FROM player')).toHaveLength(0);
+
+      // لا يمكن الكتابة لأكاديمية أخرى حتى لو حُقن المعرّف يدويًا.
+      await expect(
+        tenantContext.run({ academyId: DEFAULT_ACADEMY_ID, isAdmin: false }, () =>
+          appDb.query(
+            `INSERT INTO player (id, academy_id, first_name, last_name, dob)
+             VALUES ($1, $2, 'x', 'y', '2010-01-01')`,
+            [randomUUID(), otherAcademy],
+          ),
+        ),
+      ).rejects.toThrow();
+    } finally {
+      await appDb.onModuleDestroy();
+    }
   });
 });
 

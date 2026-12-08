@@ -413,8 +413,8 @@ VisionSessionResult (JSON) → API
 - [ ] إضافة `parent` و`player_parent` (استعدادًا للمرحلة 4).
 - [ ] إضافة `consent` (موافقة ولي الأمر على التصوير والمعالجة).
 - [x] ربط متاجر API بـ Postgres (`academy`, `player`, `analysis_job`) مع اختبار تكامل على Postgres محمول، وبقاء وضع الذاكرة عند غياب `DATABASE_URL`.
-- [ ] إضافة `schema_migrations` وأداة migrations.
-- [ ] تفعيل RLS على الجداول الحساسة (اختياري في MVP، إلزامي قبل التجربة).
+- [x] مشغّل ترحيلات بمعاملات (`src/db/migrator.ts`) وتسجيل الإصدارات في `schema_migrations`، مع اختبارات تطبيق/تخطي/تراجع.
+- [x] تفعيل RLS على `player` و`analysis_job` بسياسات عزل حسب `app.academy_id` (و`app.is_admin` للإدارة)، وضبطها محليًا في معاملة لكل استعلام عبر سياق الطلب.
 
 **خدمة الرؤية:**
 - [ ] نقل كود `م3` إلى `services/vision` مع الحفاظ على الاختبارات.
