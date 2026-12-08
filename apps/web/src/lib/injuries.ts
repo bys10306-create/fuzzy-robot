@@ -18,6 +18,18 @@ export const SEVERITY_LABELS: Record<string, string> = {
   severe: 'شديدة',
 };
 
+export const SIDE_LABELS: Record<string, string> = {
+  left: 'يسار',
+  right: 'يمين',
+  bilateral: 'ثنائي',
+};
+
+export const MECHANISM_LABELS: Record<string, string> = {
+  non_contact: 'غير تلامسي',
+  contact: 'تلامسي',
+  overuse: 'إفراط استخدام',
+};
+
 export function isActiveInjury(injury: InjuryRecord): boolean {
   return !injury.returnDate;
 }
@@ -39,6 +51,8 @@ export interface InjuryOverview {
   active: number;
   total: number;
   totalDaysLost: number;
+  avgDaysLost: number;
+  topLocation?: string;
 }
 
 export function summarizeInjuries(
@@ -47,9 +61,28 @@ export function summarizeInjuries(
 ): InjuryOverview {
   let active = 0;
   let totalDaysLost = 0;
+  const byLocation = new Map<string, number>();
   for (const injury of injuries) {
     if (isActiveInjury(injury)) active += 1;
     totalDaysLost += daysOut(injury, today) ?? 0;
+    if (injury.bodyLocation) {
+      byLocation.set(injury.bodyLocation, (byLocation.get(injury.bodyLocation) ?? 0) + 1);
+    }
   }
-  return { active, total: injuries.length, totalDaysLost };
+  const topLocation = [...byLocation.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  return {
+    active,
+    total: injuries.length,
+    totalDaysLost,
+    avgDaysLost:
+      injuries.length > 0 ? Math.round(totalDaysLost / injuries.length) : 0,
+    topLocation,
+  };
+}
+
+/** إصابة نشطة تجاوزت تاريخ العودة المتوقّع. */
+export function isOverdue(injury: InjuryRecord, today = new Date()): boolean {
+  if (!isActiveInjury(injury) || !injury.expectedReturnDate) return false;
+  const todayIso = today.toISOString().slice(0, 10);
+  return injury.expectedReturnDate < todayIso;
 }

@@ -16,8 +16,11 @@ import {
 import { scaleSeries, toPolyline } from '@/lib/chart';
 import {
   daysOut,
+  isOverdue,
+  MECHANISM_LABELS,
   RTP_STAGE_LABELS,
   SEVERITY_LABELS,
+  SIDE_LABELS,
   summarizeInjuries,
 } from '@/lib/injuries';
 import { buildLoadRisk } from '@/lib/loads';
@@ -45,6 +48,10 @@ export default function PlayerFilePage() {
   const [injuryLocation, setInjuryLocation] = useState('');
   const [injurySeverity, setInjurySeverity] = useState('moderate');
   const [injuryExpectedReturn, setInjuryExpectedReturn] = useState('');
+  const [injurySide, setInjurySide] = useState('');
+  const [injuryMechanism, setInjuryMechanism] = useState('');
+  const [injuryRecurrence, setInjuryRecurrence] = useState(false);
+  const [injuryNotes, setInjuryNotes] = useState('');
   const [injuryMessage, setInjuryMessage] = useState('');
   const [measurements, setMeasurements] = useState<MeasurementRecord[]>([]);
   const [measurementDate, setMeasurementDate] = useState(() =>
@@ -130,11 +137,17 @@ export default function PlayerFilePage() {
             bodyLocation: injuryLocation || undefined,
             severity: injurySeverity,
             expectedReturnDate: injuryExpectedReturn || undefined,
+            side: injurySide || undefined,
+            mechanism: injuryMechanism || undefined,
+            isRecurrence: injuryRecurrence,
+            notes: injuryNotes || undefined,
           }),
         },
       );
       setInjuries((current) => [data.injury, ...current]);
       setInjuryDiagnosis('');
+      setInjuryNotes('');
+      setInjuryRecurrence(false);
       setInjuryMessage('أُضيفت الإصابة.');
     } catch (err) {
       setInjuryMessage((err as Error).message);
@@ -396,6 +409,14 @@ export default function PlayerFilePage() {
             <span>إجمالي أيام الغياب</span>
             <strong>{injuryOverview.totalDaysLost}</strong>
           </div>
+          <div className="stat">
+            <span>متوسط أيام الغياب</span>
+            <strong>{injuryOverview.avgDaysLost}</strong>
+          </div>
+          <div className="stat">
+            <span>أكثر موضع إصابة</span>
+            <strong>{injuryOverview.topLocation ?? '—'}</strong>
+          </div>
         </div>
 
         <form onSubmit={addInjury} style={{ marginTop: 16 }}>
@@ -451,7 +472,49 @@ export default function PlayerFilePage() {
                 onChange={(e) => setInjuryExpectedReturn(e.target.value)}
               />
             </div>
+            <div className="field">
+              <label htmlFor="injurySide">الجهة (اختياري)</label>
+              <select
+                id="injurySide"
+                value={injurySide}
+                onChange={(e) => setInjurySide(e.target.value)}
+              >
+                <option value="">—</option>
+                <option value="left">يسار</option>
+                <option value="right">يمين</option>
+                <option value="bilateral">ثنائي</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="injuryMechanism">الآلية (اختياري)</label>
+              <select
+                id="injuryMechanism"
+                value={injuryMechanism}
+                onChange={(e) => setInjuryMechanism(e.target.value)}
+              >
+                <option value="">—</option>
+                <option value="non_contact">غير تلامسي</option>
+                <option value="contact">تلامسي</option>
+                <option value="overuse">إفراط استخدام</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="injuryNotes">ملاحظات (اختياري)</label>
+              <input
+                id="injuryNotes"
+                value={injuryNotes}
+                onChange={(e) => setInjuryNotes(e.target.value)}
+              />
+            </div>
           </div>
+          <label className="muted" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <input
+              type="checkbox"
+              checked={injuryRecurrence}
+              onChange={(e) => setInjuryRecurrence(e.target.checked)}
+            />
+            إصابة متكررة (نفس الموضع سابقًا)
+          </label>
           <div className="form-actions">
             <button className="button primary" type="submit">
               أضف الإصابة
@@ -466,6 +529,7 @@ export default function PlayerFilePage() {
               <thead>
                 <tr>
                   <th>التاريخ</th>
+                  <th>العودة المتوقعة</th>
                   <th>التشخيص</th>
                   <th>الشدة</th>
                   <th>RTP</th>
@@ -478,8 +542,21 @@ export default function PlayerFilePage() {
                   <tr key={injury.id}>
                     <td>{injury.onsetDate}</td>
                     <td>
+                      {injury.expectedReturnDate ?? '—'}
+                      {isOverdue(injury) && (
+                        <span className="zone-critical"> • متأخرة</span>
+                      )}
+                    </td>
+                    <td title={injury.notes ?? undefined}>
                       {injury.diagnosis}
                       {injury.bodyLocation ? ` — ${injury.bodyLocation}` : ''}
+                      {injury.side ? ` (${SIDE_LABELS[injury.side] ?? injury.side})` : ''}
+                      {injury.mechanism
+                        ? ` • ${MECHANISM_LABELS[injury.mechanism] ?? injury.mechanism}`
+                        : ''}
+                      {injury.isRecurrence && (
+                        <span className="zone-high"> • متكررة</span>
+                      )}
                     </td>
                     <td>
                       {injury.severity

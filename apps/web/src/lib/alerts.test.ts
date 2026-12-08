@@ -56,6 +56,7 @@ function injury(overrides: Partial<InjuryRecord> = {}): InjuryRecord {
     diagnosis: 'شد عضلي',
     onsetDate: '2026-12-01',
     rtpStage: 2,
+    isRecurrence: false,
     createdAt: '2026-12-01T00:00:00Z',
     updatedAt: '2026-12-01T00:00:00Z',
     ...overrides,

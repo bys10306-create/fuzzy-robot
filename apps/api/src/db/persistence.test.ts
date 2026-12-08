@@ -179,12 +179,18 @@ describe('Postgres persistence', () => {
       onsetDate: '2026-11-20',
       severity: 'moderate',
       expectedReturnDate: '2026-12-05',
+      side: 'left',
+      mechanism: 'contact',
+      isRecurrence: true,
     });
     expect(created.rtpStage).toBe(0);
+    expect(created.isRecurrence).toBe(true);
 
     const updated = await injuries.update(created.id, DEFAULT_ACADEMY_ID, {
       rtpStage: 4,
       returnDate: '2026-12-03',
+      severity: 'minor',
+      notes: 'تعافٍ جيد',
     });
     expect(updated?.rtpStage).toBe(4);
     expect(updated?.daysLost).toBe(13);
@@ -196,6 +202,11 @@ describe('Postgres persistence', () => {
       rtpStage: 4,
       returnDate: '2026-12-03',
       daysLost: 13,
+      mechanism: 'contact',
+      side: 'left',
+      isRecurrence: true,
+      severity: 'minor',
+      notes: 'تعافٍ جيد',
     });
   });
 

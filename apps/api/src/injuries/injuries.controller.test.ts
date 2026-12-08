@@ -34,9 +34,19 @@ describe('InjuriesController', () => {
       onsetDate: '2026-11-20',
       severity: 'moderate',
       expectedReturnDate: '2026-12-05',
+      side: 'right',
+      mechanism: 'non_contact',
+      isRecurrence: true,
+      notes: 'إصابة سابقة في نفس العضلة',
     });
     expect(created.injury.rtpStage).toBe(0);
     expect(created.injury.expectedReturnDate).toBe('2026-12-05');
+    expect(created.injury).toMatchObject({
+      side: 'right',
+      mechanism: 'non_contact',
+      isRecurrence: true,
+      notes: 'إصابة سابقة في نفس العضلة',
+    });
 
     const rehab = await controller.update(player.id, created.injury.id, {
       rtpStage: 3,
@@ -85,6 +95,36 @@ describe('InjuriesController', () => {
     await expect(
       controller.update(player.id, created.injury.id, { rtpStage: 9 }),
     ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      controller.create(player.id, {
+        diagnosis: 'x',
+        onsetDate: '2026-11-20',
+        side: 'middle',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      controller.create(player.id, {
+        diagnosis: 'x',
+        onsetDate: '2026-11-20',
+        mechanism: 'magic',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('marks the injury ready automatically when a return date is recorded', async () => {
+    const { controller, players } = build();
+    const player = await addPlayer(players);
+    const created = await controller.create(player.id, {
+      diagnosis: 'x',
+      onsetDate: '2026-11-20',
+    });
+
+    const returned = await controller.update(player.id, created.injury.id, {
+      returnDate: '2026-11-30',
+    });
+
+    expect(returned.injury.rtpStage).toBe(5);
+    expect(returned.injury.daysLost).toBe(10);
   });
 
   it('returns 404 for an unknown injury', async () => {

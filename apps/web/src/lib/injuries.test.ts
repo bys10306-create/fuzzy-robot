@@ -3,6 +3,7 @@ import type { InjuryRecord } from './api';
 import {
   daysOut,
   isActiveInjury,
+  isOverdue,
   RTP_STAGE_LABELS,
   SEVERITY_LABELS,
   summarizeInjuries,
@@ -18,6 +19,7 @@ function injury(overrides: Partial<InjuryRecord> = {}): InjuryRecord {
     diagnosis: 'شد عضلي',
     onsetDate: '2026-11-28',
     rtpStage: 0,
+    isRecurrence: false,
     createdAt: '2026-11-28T10:00:00Z',
     updatedAt: '2026-11-28T10:00:00Z',
     ...overrides,
@@ -44,14 +46,40 @@ describe('injuries helpers', () => {
     expect(daysOut(injury({ onsetDate: 'bad' }), TODAY)).toBeNull();
   });
 
-  it('summarizes active count and total days lost', () => {
+  it('summarizes active count, total days lost and the top location', () => {
     const overview = summarizeInjuries(
       [
-        injury(),
-        injury({ id: 'i2', returnDate: '2026-12-01', daysLost: 3 }),
+        injury({ bodyLocation: 'هامسترنغ' }),
+        injury({
+          id: 'i2',
+          returnDate: '2026-12-01',
+          daysLost: 3,
+          bodyLocation: 'هامسترنغ',
+        }),
       ],
       TODAY,
     );
-    expect(overview).toEqual({ active: 1, total: 2, totalDaysLost: 13 });
+    expect(overview).toEqual({
+      active: 1,
+      total: 2,
+      totalDaysLost: 13,
+      avgDaysLost: 7,
+      topLocation: 'هامسترنغ',
+    });
+  });
+
+  it('flags active injuries past their expected return date', () => {
+    expect(
+      isOverdue(injury({ expectedReturnDate: '2026-12-01' }), TODAY),
+    ).toBe(true);
+    expect(
+      isOverdue(injury({ expectedReturnDate: '2026-12-20' }), TODAY),
+    ).toBe(false);
+    expect(
+      isOverdue(
+        injury({ expectedReturnDate: '2026-12-01', returnDate: '2026-12-02' }),
+        TODAY,
+      ),
+    ).toBe(false);
   });
 });

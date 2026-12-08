@@ -20,12 +20,14 @@ export interface InjuryRecord {
   diagnosis: string;
   bodyLocation?: string;
   side?: string;
+  mechanism?: string;
   severity?: string;
   onsetDate: string;
   expectedReturnDate?: string;
   returnDate?: string;
   daysLost?: number;
   rtpStage: number;
+  isRecurrence: boolean;
   notes?: string;
   createdAt: string;
   updatedAt: string;
@@ -37,15 +39,19 @@ export interface CreateInjuryInput {
   diagnosis: string;
   bodyLocation?: string;
   side?: string;
+  mechanism?: string;
   severity?: string;
   onsetDate: string;
   expectedReturnDate?: string;
+  isRecurrence?: boolean;
   notes?: string;
 }
 
 export interface UpdateInjuryInput {
   rtpStage?: number;
   returnDate?: string;
+  severity?: string;
+  expectedReturnDate?: string;
   notes?: string;
 }
 
@@ -56,23 +62,25 @@ interface InjuryRow extends QueryResultRow {
   diagnosis: string;
   body_location: string | null;
   side: string | null;
+  mechanism: string | null;
   severity: string | null;
   onset_date: string;
   expected_return_date: string | null;
   return_date: string | null;
   days_lost: number | null;
   rtp_stage: number;
+  is_recurrence: boolean;
   notes: string | null;
   created_at: Date | string;
   updated_at: Date | string;
 }
 
 const INJURY_COLUMNS = `
-  id, academy_id, player_id, diagnosis, body_location, side, severity,
+  id, academy_id, player_id, diagnosis, body_location, side, mechanism, severity,
   to_char(onset_date, 'YYYY-MM-DD') AS onset_date,
   to_char(expected_return_date, 'YYYY-MM-DD') AS expected_return_date,
   to_char(return_date, 'YYYY-MM-DD') AS return_date,
-  days_lost, rtp_stage, notes, created_at, updated_at`;
+  days_lost, rtp_stage, is_recurrence, notes, created_at, updated_at`;
 
 /** عدد الأيام بين تاريخين ISO (إلى الأمام فقط، بحد أدنى صفر). */
 export function daysBetween(fromDate: string, toDate: string): number {
@@ -120,6 +128,7 @@ export class InjuriesStore {
       const record: InjuryRecord = {
         id: randomUUID(),
         ...input,
+        isRecurrence: input.isRecurrence ?? false,
         rtpStage: 0,
         createdAt: now,
         updatedAt: now,
@@ -131,9 +140,9 @@ export class InjuriesStore {
     try {
       const rows = await this.db.query<InjuryRow>(
         `INSERT INTO injury
-           (id, academy_id, player_id, diagnosis, body_location, side, severity,
-            onset_date, expected_return_date, notes)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+           (id, academy_id, player_id, diagnosis, body_location, side, mechanism,
+            severity, onset_date, expected_return_date, is_recurrence, notes)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
          RETURNING ${INJURY_COLUMNS}`,
         [
           randomUUID(),
@@ -142,9 +151,11 @@ export class InjuriesStore {
           input.diagnosis,
           input.bodyLocation ?? null,
           input.side ?? null,
+          input.mechanism ?? null,
           input.severity ?? null,
           input.onsetDate,
           input.expectedReturnDate ?? null,
+          input.isRecurrence ?? false,
           input.notes ?? null,
         ],
       );
@@ -171,9 +182,14 @@ export class InjuriesStore {
       if (!injury || (academyId && injury.academyId !== academyId)) {
         return undefined;
       }
+      const rtpStage =
+        patch.returnDate !== undefined && patch.rtpStage === undefined
+          ? 5
+          : (patch.rtpStage ?? injury.rtpStage);
       const updated: InjuryRecord = {
         ...injury,
         ...patch,
+        rtpStage,
         daysLost:
           patch.returnDate !== undefined
             ? daysBetween(injury.onsetDate, patch.returnDate)
@@ -191,20 +207,23 @@ export class InjuriesStore {
 
     const sets: string[] = ['updated_at = NOW()'];
     const values: unknown[] = [];
-    if (patch.rtpStage !== undefined) {
-      values.push(patch.rtpStage);
-      sets.push(`rtp_stage = $${values.length}`);
-    }
+    const set = (column: string, value: unknown, cast = '') => {
+      values.push(value);
+      sets.push(`${column} = $${values.length}${cast}`);
+    };
+
     if (patch.returnDate !== undefined) {
-      values.push(patch.returnDate);
-      sets.push(`return_date = $${values.length}::date`);
-      values.push(daysBetween(current.onsetDate, patch.returnDate));
-      sets.push(`days_lost = $${values.length}`);
+      set('return_date', patch.returnDate, '::date');
+      set('days_lost', daysBetween(current.onsetDate, patch.returnDate));
+      set('rtp_stage', patch.rtpStage ?? 5);
+    } else if (patch.rtpStage !== undefined) {
+      set('rtp_stage', patch.rtpStage);
     }
-    if (patch.notes !== undefined) {
-      values.push(patch.notes);
-      sets.push(`notes = $${values.length}`);
+    if (patch.severity !== undefined) set('severity', patch.severity);
+    if (patch.expectedReturnDate !== undefined) {
+      set('expected_return_date', patch.expectedReturnDate, '::date');
     }
+    if (patch.notes !== undefined) set('notes', patch.notes);
     values.push(id);
 
     const rows = await this.db.query<InjuryRow>(
@@ -236,12 +255,14 @@ function toInjury(row: InjuryRow): InjuryRecord {
     diagnosis: row.diagnosis,
     bodyLocation: row.body_location ?? undefined,
     side: row.side ?? undefined,
+    mechanism: row.mechanism ?? undefined,
     severity: row.severity ?? undefined,
     onsetDate: row.onset_date,
     expectedReturnDate: row.expected_return_date ?? undefined,
     returnDate: row.return_date ?? undefined,
     daysLost: row.days_lost ?? undefined,
     rtpStage: row.rtp_stage,
+    isRecurrence: row.is_recurrence,
     notes: row.notes ?? undefined,
     createdAt: new Date(row.created_at).toISOString(),
     updatedAt: new Date(row.updated_at).toISOString(),

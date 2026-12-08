@@ -48,12 +48,14 @@ export interface InjuryRecord {
   diagnosis: string;
   bodyLocation?: string;
   side?: string;
+  mechanism?: string;
   severity?: string;
   onsetDate: string;
   expectedReturnDate?: string;
   returnDate?: string;
   daysLost?: number;
   rtpStage: number;
+  isRecurrence: boolean;
   notes?: string;
   createdAt: string;
   updatedAt: string;

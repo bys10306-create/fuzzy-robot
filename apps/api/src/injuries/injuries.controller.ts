@@ -19,20 +19,26 @@ interface CreateInjuryBody {
   diagnosis?: string;
   bodyLocation?: string;
   side?: string;
+  mechanism?: string;
   severity?: string;
   onsetDate?: string;
   expectedReturnDate?: string;
+  isRecurrence?: boolean;
   notes?: string;
 }
 
 interface UpdateInjuryBody {
   rtpStage?: number;
   returnDate?: string;
+  severity?: string;
+  expectedReturnDate?: string;
   notes?: string;
 }
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const SEVERITIES = new Set(['minimal', 'minor', 'moderate', 'major', 'severe']);
+const SIDES = new Set(['left', 'right', 'bilateral']);
+const MECHANISMS = new Set(['non_contact', 'contact', 'overuse']);
 
 /** سجل الإصابات ومراحل العودة للتدريب (RTP) لكل لاعب. */
 @Controller('players')
@@ -74,6 +80,14 @@ export class InjuriesController {
         'severity يجب أن تكون: minimal|minor|moderate|major|severe',
       );
     }
+    if (body.side && !SIDES.has(body.side)) {
+      throw new BadRequestException('side يجب أن تكون: left|right|bilateral');
+    }
+    if (body.mechanism && !MECHANISMS.has(body.mechanism)) {
+      throw new BadRequestException(
+        'mechanism يجب أن تكون: non_contact|contact|overuse',
+      );
+    }
 
     const injury = await this.store.create({
       academyId,
@@ -81,9 +95,11 @@ export class InjuriesController {
       diagnosis: body.diagnosis.trim(),
       bodyLocation: body.bodyLocation,
       side: body.side,
+      mechanism: body.mechanism,
       severity: body.severity,
       onsetDate: body.onsetDate,
       expectedReturnDate: body.expectedReturnDate,
+      isRecurrence: Boolean(body.isRecurrence),
       notes: body.notes,
     });
     return { injury };
@@ -106,10 +122,20 @@ export class InjuriesController {
     if (body.returnDate && !DATE_PATTERN.test(body.returnDate)) {
       throw new BadRequestException('returnDate بصيغة YYYY-MM-DD');
     }
+    if (body.severity && !SEVERITIES.has(body.severity)) {
+      throw new BadRequestException(
+        'severity يجب أن تكون: minimal|minor|moderate|major|severe',
+      );
+    }
+    if (body.expectedReturnDate && !DATE_PATTERN.test(body.expectedReturnDate)) {
+      throw new BadRequestException('expectedReturnDate بصيغة YYYY-MM-DD');
+    }
 
     const injury = await this.store.update(injuryId, player.academyId, {
       rtpStage: body.rtpStage,
       returnDate: body.returnDate,
+      severity: body.severity,
+      expectedReturnDate: body.expectedReturnDate,
       notes: body.notes,
     });
     if (!injury) {
