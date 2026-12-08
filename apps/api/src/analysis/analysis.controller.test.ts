@@ -3,7 +3,11 @@ import type { VisionSessionResult } from '@faa/contracts';
 import { AnalysisController } from './analysis.controller';
 import { AnalysisStore } from './analysis.store';
 import { PlayersStore } from '../players/players.store';
+import { PgDatabase } from '../db/database';
 import type { VisionClient } from './vision.client';
+
+// اختبارات وحدة: نجبر وضع الذاكرة بغض النظر عن بيئة التشغيل.
+delete process.env.DATABASE_URL;
 
 const sampleResult: VisionSessionResult = {
   schemaVersion: '1.0',
@@ -71,8 +75,8 @@ class FakeVision {
 }
 
 function buildController() {
-  const store = new AnalysisStore();
-  const players = new PlayersStore();
+  const store = new AnalysisStore(new PgDatabase());
+  const players = new PlayersStore(new PgDatabase());
   const vision = new FakeVision() as unknown as VisionClient;
   const controller = new AnalysisController(store, vision, players);
   return { controller, store, players };
@@ -95,14 +99,15 @@ describe('AnalysisController (recorded MVP)', () => {
     const { result } = await controller.result(created.job.id);
     expect(result.players[0].trackId).toBe(7);
 
-    const player = players.create({
+    const player = await players.create({
       academyId: 'acad-1',
       firstName: 'أحمد',
       lastName: 'علي',
+      dob: '2010-01-15',
       jerseyNumber: 10,
     });
 
-    const assigned = controller.assign(created.job.id, '7', { playerId: player.id });
+    const assigned = await controller.assign(created.job.id, '7', { playerId: player.id });
     expect(assigned.result.players[0].playerId).toBe(player.id);
     expect(assigned.result.players[0].jerseyNumber).toBe(10);
     expect(assigned.result.clips[0].playerId).toBe(player.id);

@@ -8,13 +8,20 @@ import {
   thumbnailUrl,
   type Player,
   type PlayerSession,
+  type PlayerSummary,
 } from '@/lib/api';
+
+function signed(value: number, digits = 1): string {
+  const sign = value > 0 ? '+' : '';
+  return `${sign}${value.toFixed(digits)}`;
+}
 
 export default function PlayerFilePage() {
   const params = useParams<{ id: string }>();
   const id = params.id;
   const [player, setPlayer] = useState<Player | null>(null);
   const [sessions, setSessions] = useState<PlayerSession[]>([]);
+  const [summary, setSummary] = useState<PlayerSummary | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
 
@@ -22,12 +29,14 @@ export default function PlayerFilePage() {
     async function load() {
       setLoading(true);
       try {
-        const [playerData, analysisData] = await Promise.all([
+        const [playerData, analysisData, summaryData] = await Promise.all([
           apiFetch<{ player: Player }>(`/players/${id}`),
           apiFetch<{ sessions: PlayerSession[] }>(`/players/${id}/analysis`),
+          apiFetch<PlayerSummary>(`/players/${id}/summary`),
         ]);
         setPlayer(playerData.player);
         setSessions(analysisData.sessions);
+        setSummary(summaryData);
       } catch (err) {
         setError((err as Error).message);
       } finally {
@@ -69,6 +78,52 @@ export default function PlayerFilePage() {
           {player.position ? ` • المركز: ${player.position}` : ''}
         </p>
       </div>
+
+      {summary && summary.sessionCount > 0 && summary.totals && summary.averages && summary.peaks && (
+        <section className="panel">
+          <h2>الملخّص الطولي ({summary.sessionCount} جلسة)</h2>
+          <div className="stat-grid">
+            <div className="stat">
+              <span>إجمالي المسافة</span>
+              <strong>{summary.totals.distanceM.toFixed(0)} م</strong>
+            </div>
+            <div className="stat">
+              <span>متوسط السرعة</span>
+              <strong>{summary.averages.avgSpeedMps.toFixed(2)} م/ث</strong>
+            </div>
+            <div className="stat">
+              <span>أقصى سرعة</span>
+              <strong>{summary.peaks.maxSpeedMps.toFixed(2)} م/ث</strong>
+            </div>
+            <div className="stat">
+              <span>السبرنتات</span>
+              <strong>{summary.totals.sprints}</strong>
+            </div>
+            <div className="stat">
+              <span>التمريرات</span>
+              <strong>{summary.totals.passes}</strong>
+            </div>
+            <div className="stat">
+              <span>التسديدات</span>
+              <strong>{summary.totals.shots}</strong>
+            </div>
+            <div className="stat">
+              <span>الاستحواذ (متوسط)</span>
+              <strong>{summary.averages.possessionPct.toFixed(1)}%</strong>
+            </div>
+            <div className="stat">
+              <span>اللمسات/الركلات</span>
+              <strong>{summary.totals.kicks}</strong>
+            </div>
+          </div>
+          {summary.trend && (
+            <p className="muted" style={{ marginTop: 14 }}>
+              مقارنة بالجلسة السابقة: أقصى سرعة {signed(summary.trend.maxSpeedDelta, 2)} م/ث •
+              المسافة {signed(summary.trend.distanceDelta, 1)} م
+            </p>
+          )}
+        </section>
+      )}
 
       {sessions.length === 0 ? (
         <section className="panel">

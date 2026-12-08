@@ -44,7 +44,26 @@ services:
     container_name: faa-vision
     environment:
       VISION_PORT: 8000
+      REDIS_URL: redis://redis:6379
     ports:
       - "8000:8000"
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - faa-network
+
+  # عامل التحليل: يسحب المهام من طابور Redis وينفّذها منفصلًا عن خدمة HTTP.
+  vision-worker:
+    build:
+      context: ./services/vision
+      dockerfile: Dockerfile
+    container_name: faa-vision-worker
+    command: ["python", "worker.py"]
+    environment:
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      redis:
+        condition: service_healthy
     networks:
       - faa-network

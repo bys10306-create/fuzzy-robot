@@ -43,7 +43,7 @@ export class AnalysisController {
       throw new BadRequestException('academyId و videoPath مطلوبان');
     }
 
-    const job = this.store.create({
+    const job = await this.store.create({
       academyId: body.academyId,
       videoPath: body.videoPath,
       cameraId: body.cameraId,
@@ -59,20 +59,20 @@ export class AnalysisController {
         extractClips: body.extractClips ?? true,
       });
     } catch (error) {
-      this.store.update(job.id, {
+      await this.store.update(job.id, {
         status: 'failed',
         error: (error as Error).message,
       });
       throw error;
     }
 
-    return { job: this.publicJob(this.store.get(job.id) ?? job) };
+    return { job: this.publicJob((await this.store.get(job.id)) ?? job) };
   }
 
   @Get()
-  list(@Query('academyId') academyId?: string) {
+  async list(@Query('academyId') academyId?: string) {
     return {
-      jobs: this.store.list(academyId).map((job) => this.publicJob(job)),
+      jobs: (await this.store.list(academyId)).map((job) => this.publicJob(job)),
     };
   }
 
@@ -95,12 +95,12 @@ export class AnalysisController {
   }
 
   @Post(':id/tracks/:trackId/assign')
-  assign(
+  async assign(
     @Param('id') id: string,
     @Param('trackId') trackIdParam: string,
     @Body() body: AssignBody,
   ) {
-    const job = this.store.get(id);
+    const job = await this.store.get(id);
     if (!job) {
       throw new NotFoundException(`المهمة غير موجودة: ${id}`);
     }
@@ -113,7 +113,7 @@ export class AnalysisController {
       throw new BadRequestException('trackId غير صالح');
     }
 
-    const player = this.players.get(body.playerId ?? '');
+    const player = await this.players.get(body.playerId ?? '');
     const track = job.result.players.find((p) => p.trackId === trackId);
     if (!track) {
       throw new NotFoundException(`المسار غير موجود في النتيجة: ${trackId}`);
@@ -127,13 +127,13 @@ export class AnalysisController {
         clip.playerId = player.id;
       }
     }
-    this.store.update(id, { result: job.result });
+    await this.store.update(id, { result: job.result });
 
     return { result: job.result };
   }
 
   private async refresh(id: string): Promise<AnalysisJobRecord> {
-    const job = this.store.get(id);
+    const job = await this.store.get(id);
     if (!job) {
       throw new NotFoundException(`المهمة غير موجودة: ${id}`);
     }
@@ -142,7 +142,7 @@ export class AnalysisController {
     }
 
     const status = await this.vision.status(id);
-    this.store.update(id, {
+    await this.store.update(id, {
       status: status.status,
       progress: status.progress,
       error: status.error ?? undefined,
@@ -150,10 +150,10 @@ export class AnalysisController {
 
     if (status.status === 'done' && !job.result) {
       const result = await this.vision.result(id);
-      this.store.update(id, { result });
+      await this.store.update(id, { result });
     }
 
-    return this.store.get(id) ?? job;
+    return (await this.store.get(id)) ?? job;
   }
 
   private publicJob(job: AnalysisJobRecord) {

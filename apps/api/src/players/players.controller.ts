@@ -5,39 +5,46 @@ interface CreatePlayerBody {
   academyId?: string;
   firstName?: string;
   lastName?: string;
+  dob?: string;
   jerseyNumber?: number;
   team?: string;
   position?: string;
 }
+
+const DOB_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 @Controller('players')
 export class PlayersController {
   constructor(private readonly store: PlayersStore) {}
 
   @Get()
-  list(@Query('academyId') academyId?: string) {
-    return { players: this.store.list(academyId) };
+  async list(@Query('academyId') academyId?: string) {
+    return { players: await this.store.list(academyId) };
   }
 
   @Get(':id')
-  get(@Param('id') id: string) {
-    return { player: this.store.get(id) };
+  async get(@Param('id') id: string) {
+    return { player: await this.store.get(id) };
   }
 
   @Post()
-  create(@Body() body: CreatePlayerBody) {
+  async create(@Body() body: CreatePlayerBody) {
     if (!body.academyId || !body.firstName || !body.lastName) {
       throw new BadRequestException('academyId و firstName و lastName مطلوبة');
+    }
+    if (!body.dob || !DOB_PATTERN.test(body.dob)) {
+      throw new BadRequestException('dob مطلوب بصيغة YYYY-MM-DD');
     }
     const jersey = Number(body.jerseyNumber);
     if (!Number.isInteger(jersey) || jersey < 0 || jersey > 99) {
       throw new BadRequestException('jerseyNumber يجب أن يكون عددًا بين 0 و99');
     }
     return {
-      player: this.store.create({
+      player: await this.store.create({
         academyId: body.academyId,
         firstName: body.firstName,
         lastName: body.lastName,
+        dob: body.dob,
         jerseyNumber: jersey,
         team: body.team,
         position: body.position,

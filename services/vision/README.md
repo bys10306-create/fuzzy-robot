@@ -62,6 +62,20 @@ cp config/config.example.yaml config/config.yaml   # ثم عدّل عناوين 
 python -m src.main                                  # معالجة لحظية + لوحة API
 ```
 
+### ج) خدمة الفيديو المسجّل (FastAPI) + عامل Redis
+
+```bash
+# خدمة HTTP
+python -m uvicorn service:app --port 8000
+
+# عامل مستقل (اختياري — يحتاج Redis)
+$env:REDIS_URL='redis://localhost:6379'   # PowerShell
+python worker.py
+```
+
+بدون `REDIS_URL` تنفّذ الخدمة المهام داخليًا؛ ومعه تُحفظ حالة المهام في Redis
+ويسحب العامل المهام من الطابور.
+
 ## فريق التطوير (وكلاء Claude)
 
 - **feature-builder** — يبني الطبقات والميزات الجديدة.

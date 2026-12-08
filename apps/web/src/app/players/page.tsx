@@ -1,12 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { apiFetch, type Player } from '@/lib/api';
-
-const DEFAULT_ACADEMY = process.env.NEXT_PUBLIC_ACADEMY_ID ?? 'acad-1';
+import { apiFetch, DEFAULT_ACADEMY_ID, type Player } from '@/lib/api';
 
 export default function PlayersPage() {
-  const [academyId, setAcademyId] = useState(DEFAULT_ACADEMY);
+  const [academyId, setAcademyId] = useState(DEFAULT_ACADEMY_ID);
   const [players, setPlayers] = useState<Player[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -14,6 +12,7 @@ export default function PlayersPage() {
 
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
+  const [dob, setDob] = useState('');
   const [jerseyNumber, setJerseyNumber] = useState('10');
   const [team, setTeam] = useState('');
   const [position, setPosition] = useState('');
@@ -49,6 +48,7 @@ export default function PlayersPage() {
           academyId,
           firstName,
           lastName,
+          dob,
           jerseyNumber: Number(jerseyNumber),
           team: team || undefined,
           position: position || undefined,
@@ -56,6 +56,7 @@ export default function PlayersPage() {
       });
       setFirstName('');
       setLastName('');
+      setDob('');
       setSuccess('أُضيف اللاعب بنجاح.');
       await load();
     } catch (err) {
@@ -98,6 +99,16 @@ export default function PlayersPage() {
                 id="lastName"
                 value={lastName}
                 onChange={(e) => setLastName(e.target.value)}
+                required
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="dob">تاريخ الميلاد</label>
+              <input
+                id="dob"
+                type="date"
+                value={dob}
+                onChange={(e) => setDob(e.target.value)}
                 required
               />
             </div>

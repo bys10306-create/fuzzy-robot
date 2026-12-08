@@ -3,15 +3,30 @@ import type { VisionSessionResult } from '@faa/contracts';
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000';
 export const VISION_URL = process.env.NEXT_PUBLIC_VISION_URL ?? 'http://localhost:8000';
 
+/**
+ * الأكاديمية الافتراضية في التطوير. تطابق `DEFAULT_ACADEMY_ID` التي يزرعها
+ * API عند تشغيله على Postgres (وإلا يمكن تمرير معرّف موجود عبر البيئة).
+ */
+export const DEFAULT_ACADEMY_ID =
+  process.env.NEXT_PUBLIC_ACADEMY_ID ?? '00000000-0000-0000-0000-000000000001';
+
 export interface Player {
   id: string;
   academyId: string;
   firstName: string;
   lastName: string;
+  dob: string;
   jerseyNumber: number;
   team?: string;
   position?: string;
   createdAt: string;
+}
+
+export interface UploadedVideo {
+  key: string;
+  videoPath: string;
+  originalName: string;
+  sizeBytes: number;
 }
 
 export interface AnalysisJob {
@@ -36,6 +51,38 @@ export interface PlayerSession {
   clips: VisionSessionResult['clips'];
 }
 
+export interface PlayerSummary {
+  playerId: string;
+  sessionCount: number;
+  totals: {
+    distanceM: number;
+    sprints: number;
+    passes: number;
+    passesReceived: number;
+    shots: number;
+    dribbles: number;
+    recoveries: number;
+    challengesWon: number;
+    headers: number;
+    jumps: number;
+    kicks: number;
+  } | null;
+  averages: {
+    avgSpeedMps: number;
+    possessionPct: number;
+  } | null;
+  peaks: {
+    maxSpeedMps: number;
+    maxShotSpeedMps: number;
+  } | null;
+  lastSessionAt: string | null;
+  trend: {
+    maxSpeedDelta: number;
+    distanceDelta: number;
+    sessionsCompared: number;
+  } | null;
+}
+
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_URL}${path}`, {
     ...init,
@@ -47,6 +94,25 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
     throw new Error(text || `HTTP ${response.status}`);
   }
   return (await response.json()) as T;
+}
+
+/**
+ * يرفع ملف فيديو إلى API (multipart/form-data) ويعيد مساره المخزَّن الذي
+ * تمرَّر إلى خدمة الرؤية عند إنشاء مهمة التحليل.
+ */
+export async function uploadVideo(file: File): Promise<{ video: UploadedVideo }> {
+  const form = new FormData();
+  form.append('file', file);
+
+  const response = await fetch(`${API_URL}/videos`, {
+    method: 'POST',
+    body: form,
+  });
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(text || `HTTP ${response.status}`);
+  }
+  return (await response.json()) as { video: UploadedVideo };
 }
 
 /** يحوّل مفتاح اللقطة المحلي إلى رابط قابل للمشاهدة عبر خدمة الرؤية. */

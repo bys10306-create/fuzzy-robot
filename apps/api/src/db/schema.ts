@@ -1,0 +1,100 @@
+import type { SqlDatabase } from './database';
+
+/**
+ * أكاديمية افتراضية للتطوير: تُزرع عند تشغيل API على Postgres حتى تعمل
+ * واجهات MVP (التي لا تملك بعد شاشة إدارة أكاديميات) بمُعرّف ثابت.
+ * نفس القيمة هي الافتراضي في الويب (`NEXT_PUBLIC_ACADEMY_ID`).
+ */
+export const DEFAULT_ACADEMY_ID = '00000000-0000-0000-0000-000000000001';
+
+/**
+ * مخطط API المصغّر (academy, player, analysis_job).
+ *
+ * نسخة مطابقة للأعمدة في `init-sql/01_schema.sql` و`02_analysis.sql` مع حذف
+ * القيود المرجعية إلى جداول لم تُنشأ بعد في هذه الحزمة (team/match/camera…).
+ * عند تطبيق المخطط الكامل تبقى هذه الجمل `IF NOT EXISTS` بلا أثر. تُستبدل
+ * بأداة migrations في مرحلة لاحقة.
+ */
+const SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS academy (
+    id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name           VARCHAR(255) NOT NULL,
+    slug           VARCHAR(255) NOT NULL UNIQUE,
+    country        VARCHAR(3)   NOT NULL,
+    city           VARCHAR(120),
+    logo_url       TEXT,
+    settings       JSONB NOT NULL DEFAULT '{}',
+    subscription   VARCHAR(50) NOT NULL DEFAULT 'trial',
+    is_active      BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS player (
+    id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    academy_id       UUID NOT NULL REFERENCES academy(id) ON DELETE CASCADE,
+    team_id          UUID,
+    first_name       VARCHAR(120) NOT NULL,
+    last_name        VARCHAR(120) NOT NULL,
+    dob              DATE NOT NULL,
+    nationality      VARCHAR(3),
+    position_primary VARCHAR(40),
+    position_secondary VARCHAR(40),
+    foot             VARCHAR(10),
+    height_cm        NUMERIC(5,1),
+    weight_kg        NUMERIC(5,1),
+    jersey_number    SMALLINT,
+    photo_url        TEXT,
+    contract_start   DATE,
+    contract_end     DATE,
+    status           VARCHAR(30) NOT NULL DEFAULT 'active',
+    meta_jsonb       JSONB NOT NULL DEFAULT '{}',
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_player_academy ON player(academy_id);
+CREATE INDEX IF NOT EXISTS idx_player_team ON player(team_id);
+CREATE INDEX IF NOT EXISTS idx_player_dob ON player(dob);
+CREATE INDEX IF NOT EXISTS idx_player_jersey ON player(academy_id, jersey_number);
+
+CREATE TABLE IF NOT EXISTS analysis_job (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    academy_id          UUID NOT NULL REFERENCES academy(id) ON DELETE CASCADE,
+    camera_id           UUID,
+    team_id             UUID,
+    match_id            UUID,
+    training_session_id UUID,
+    video_key           TEXT NOT NULL,
+    original_filename   VARCHAR(255),
+    source_kind         VARCHAR(20) NOT NULL DEFAULT 'upload'
+                        CHECK (source_kind IN ('upload', 'local', 'live')),
+    status              VARCHAR(20) NOT NULL DEFAULT 'queued'
+                        CHECK (status IN ('queued', 'running', 'done', 'failed', 'cancelled')),
+    progress            SMALLINT NOT NULL DEFAULT 0 CHECK (progress BETWEEN 0 AND 100),
+    error               TEXT,
+    result_jsonb        JSONB,
+    warnings_jsonb      JSONB NOT NULL DEFAULT '[]'::jsonb,
+    requested_by        UUID,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    started_at          TIMESTAMPTZ,
+    finished_at         TIMESTAMPTZ,
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_analysis_job_academy
+    ON analysis_job(academy_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_analysis_job_status
+    ON analysis_job(status) WHERE status IN ('queued', 'running');
+`;
+
+/**
+ * يضمن وجود الجداول والأكاديمية الافتراضية. قابل لإعادة التنفيذ بأمان.
+ */
+export async function ensureApiSchema(db: SqlDatabase): Promise<void> {
+  await db.query(SCHEMA_SQL);
+  await db.query(
+    `INSERT INTO academy (id, name, slug, country, city)
+     VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT DO NOTHING`,
+    [DEFAULT_ACADEMY_ID, 'Default Academy', 'default-academy', 'SAU', 'Riyadh'],
+  );
+}

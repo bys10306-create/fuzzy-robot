@@ -33,8 +33,13 @@ CREATE TABLE IF NOT EXISTS analysis_job (
     requested_by        UUID REFERENCES staff(id) ON DELETE SET NULL,
     created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     started_at          TIMESTAMPTZ,
-    finished_at         TIMESTAMPTZ
+    finished_at         TIMESTAMPTZ,
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Existing databases created before updated_at was added.
+ALTER TABLE analysis_job
+    ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 
 CREATE INDEX IF NOT EXISTS idx_analysis_job_academy
     ON analysis_job(academy_id, created_at DESC);

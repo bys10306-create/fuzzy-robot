@@ -81,6 +81,7 @@ class PerformanceAnalyzer:
         max_speed = max(smoothed) if smoothed else 0.0
         sprint_count = self._count_sprints(smoothed)
         kick_events = self._detect_kick_events(track.detections, timestamps)
+        peak_speed_timestamp = self._peak_speed_timestamp(centers, timestamps)
 
         return {
             "current_speed_mps": round(current_speed, 4),
@@ -89,6 +90,7 @@ class PerformanceAnalyzer:
             "total_distance_m": round(total_distance_m, 4),
             "sprint_count": sprint_count,
             "kick_events": kick_events,
+            "peak_speed_timestamp": peak_speed_timestamp,
         }
 
     def analyze_all(self, tracks: list[PlayerTrack]) -> dict:
@@ -207,6 +209,25 @@ class PerformanceAnalyzer:
             if speed >= threshold:
                 events.append(t)
         return events
+
+    def _peak_speed_timestamp(
+        self,
+        centers: list[tuple[float, float]],
+        timestamps: list[float],
+    ) -> float | None:
+        """زمن أقصى سرعة لحظية — يُستخدم كمرشّح للقطة "سبرنت" عند غياب الركلات."""
+        best_speed = -1.0
+        best_time: float | None = None
+        n = min(len(centers), len(timestamps))
+        for i in range(1, n):
+            dt = timestamps[i] - timestamps[i - 1]
+            if dt <= 0:
+                continue
+            speed = self._px_to_m(_euclidean(centers[i - 1], centers[i])) / dt
+            if speed > best_speed:
+                best_speed = speed
+                best_time = timestamps[i]
+        return round(best_time, 3) if best_time is not None else None
 
     def _max_ankle_speed(
         self,

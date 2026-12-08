@@ -27,7 +27,7 @@ class AnalysisRequest(BaseModel):
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
-    job_id: str = Field(min_length=1)
+    job_id: str = Field(min_length=1, pattern=r"^[A-Za-z0-9._-]+$")
     academy_id: str = Field(min_length=1)
     video_path: str = Field(min_length=1)
     camera_id: str | None = None

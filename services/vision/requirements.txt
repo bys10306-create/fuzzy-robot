@@ -9,6 +9,7 @@ onvif-zeep>=0.2.12      # اكتشاف/التحكم بكاميرات ONVIF (RTSP
 # الإعدادات والأنواع
 pyyaml>=6.0
 pydantic>=2.6
+redis>=5
 
 # لوحة التحكم و API
 fastapi>=0.110

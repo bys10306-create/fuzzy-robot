@@ -18,6 +18,7 @@ COPY requirements-service.txt ./
 RUN pip install --no-cache-dir -r requirements-service.txt
 
 COPY service.py ./
+COPY worker.py ./
 COPY src ./src
 COPY config ./config
 

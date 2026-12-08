@@ -397,7 +397,7 @@ VisionSessionResult (JSON) → API
 - [ ] وحدة `academies` — قراءة/تحديث إعدادات الأكاديمية.
 - [ ] وحدة `players` — CRUD + بحث + ترقيم صفحات + فلترة (عمر/مركز/فريق) + `jerseyNumber`.
 - [ ] وحدة `teams` و`seasons`.
-- [ ] وحدة `videos` — presigned upload إلى MinIO + دعم مسار محلي للتطوير.
+- [x] وحدة `videos` — رفع محلي عبر API (multipart) مع تحقق من الصيغة والحجم وإعادة مسار مطلق لخدمة الرؤية؛ presigned MinIO مؤجل لحين توفر البنية التحتية.
 - [ ] وحدة `analysis-jobs` — إنشاء، حالة، إلغاء، نتيجة.
 - [ ] وحدة `clips` — لقطات اللاعب، تصنيفها، واعتمادها من المدرب.
 - [ ] وحدة `reports` — تقرير جلسة/لاعب، تصدير PDF/CSV.
@@ -412,13 +412,14 @@ VisionSessionResult (JSON) → API
 - [ ] التأكد من `player.jersey_number` وفهرسته لكل فريق/موسم.
 - [ ] إضافة `parent` و`player_parent` (استعدادًا للمرحلة 4).
 - [ ] إضافة `consent` (موافقة ولي الأمر على التصوير والمعالجة).
+- [x] ربط متاجر API بـ Postgres (`academy`, `player`, `analysis_job`) مع اختبار تكامل على Postgres محمول، وبقاء وضع الذاكرة عند غياب `DATABASE_URL`.
 - [ ] إضافة `schema_migrations` وأداة migrations.
 - [ ] تفعيل RLS على الجداول الحساسة (اختياري في MVP، إلزامي قبل التجربة).
 
 **خدمة الرؤية:**
 - [ ] نقل كود `م3` إلى `services/vision` مع الحفاظ على الاختبارات.
 - [ ] إضافة FastAPI: `/health`, `/analyze` (job payload), `/version`.
-- [ ] إضافة عامل BullMQ أو RQ يستهلك المهام.
+- [x] عامل مستقل يستهلك المهام من طابور Redis (`worker.py`) مع سجل مهام مشترك في Redis.
 - [ ] إضافة Dockerfile + دعم CPU أولًا وGPU اختياريًا.
 - [ ] تحويل `SessionReport` إلى `VisionSessionResult` والتحقق من العقد.
 - [ ] قراءة رقم القميص (نسخة أولية) + تصحيح يدوي.

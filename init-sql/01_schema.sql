@@ -106,6 +106,7 @@ CREATE TABLE IF NOT EXISTS player (
 CREATE INDEX IF NOT EXISTS idx_player_academy ON player(academy_id);
 CREATE INDEX IF NOT EXISTS idx_player_team ON player(team_id);
 CREATE INDEX IF NOT EXISTS idx_player_dob ON player(dob);
+CREATE INDEX IF NOT EXISTS idx_player_jersey ON player(academy_id, jersey_number);
 
 -- Player measurements snapshot (periodic, for PHV/maturation curve)
 CREATE TABLE IF NOT EXISTS player_measurement (

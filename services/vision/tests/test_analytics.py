@@ -68,6 +68,14 @@ def test_sprint_count_counts_upward_crossings():
 # -- (د) حالة حديّة: إطار واحد → كل السرعات والمسافة صفر --------------------
 
 
+def test_peak_speed_timestamp_points_to_fastest_gap():
+    analyzer = PerformanceAnalyzer(pixels_per_meter=10)
+    # ppm=10: 5 m/s عند t=1، ثم 10 m/s عند t=2، ثم 1 m/s عند t=3
+    track = _track([(0, 0), (50, 0), (150, 0), (160, 0)], [0.0, 1.0, 2.0, 3.0])
+    m = analyzer.analyze(track)
+    assert m["peak_speed_timestamp"] == 2.0
+
+
 def test_single_frame_yields_zeros():
     analyzer = PerformanceAnalyzer(pixels_per_meter=10)
     track = _track([(5, 5)], [1000.0])

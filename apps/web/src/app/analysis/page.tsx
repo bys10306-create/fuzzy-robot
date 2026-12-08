@@ -5,24 +5,27 @@ import type { VisionSessionResult } from '@faa/contracts';
 import {
   apiFetch,
   clipUrl,
+  DEFAULT_ACADEMY_ID,
   thumbnailUrl,
+  uploadVideo,
   type AnalysisJob,
   type Player,
 } from '@/lib/api';
 
-const DEFAULT_ACADEMY = process.env.NEXT_PUBLIC_ACADEMY_ID ?? 'acad-1';
 const TERMINAL = new Set(['done', 'failed', 'cancelled']);
 
 export default function AnalysisPage() {
-  const [academyId, setAcademyId] = useState(DEFAULT_ACADEMY);
+  const [academyId, setAcademyId] = useState(DEFAULT_ACADEMY_ID);
   const [videoPath, setVideoPath] = useState('data/soccer.mp4');
   const [extractClips, setExtractClips] = useState(true);
 
   const [job, setJob] = useState<AnalysisJob | null>(null);
   const [result, setResult] = useState<VisionSessionResult | null>(null);
   const [players, setPlayers] = useState<Player[]>([]);
+  const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState('');
   const [starting, setStarting] = useState(false);
+  const [uploading, setUploading] = useState(false);
 
   useEffect(() => {
     apiFetch<{ players: Player[] }>(
@@ -65,14 +68,22 @@ export default function AnalysisPage() {
     setResult(null);
     setStarting(true);
     try {
+      let path = videoPath;
+      if (file) {
+        setUploading(true);
+        const uploaded = await uploadVideo(file);
+        path = uploaded.video.videoPath;
+        setVideoPath(path);
+      }
       const data = await apiFetch<{ job: AnalysisJob }>('/analysis-jobs', {
         method: 'POST',
-        body: JSON.stringify({ academyId, videoPath, extractClips }),
+        body: JSON.stringify({ academyId, videoPath: path, extractClips }),
       });
       setJob(data.job);
     } catch (err) {
       setError((err as Error).message);
     } finally {
+      setUploading(false);
       setStarting(false);
     }
   }
@@ -100,8 +111,9 @@ export default function AnalysisPage() {
     <main className="shell">
       <h1>تحليل فيديو مسجّل</h1>
       <p className="muted">
-        أدخل مسار ملف الفيديو على خادم الرؤية (مثال: <code>data/soccer.mp4</code>).
-        المعالجة تعمل في الخلفية، ويمكنك متابعة التقدّم هنا.
+        ارفع ملف فيديو من جهازك، أو أدخل مسار ملف موجود على خادم الرؤية (مثال:{' '}
+        <code>data/soccer.mp4</code>). المعالجة تعمل في الخلفية، ويمكنك متابعة
+        التقدّم هنا.
       </p>
 
       <section className="panel">
@@ -115,6 +127,20 @@ export default function AnalysisPage() {
                 onChange={(e) => setAcademyId(e.target.value)}
                 required
               />
+            </div>
+            <div className="field" style={{ gridColumn: 'span 2' }}>
+              <label htmlFor="videoFile">ملف فيديو من الجهاز (اختياري)</label>
+              <input
+                id="videoFile"
+                type="file"
+                accept="video/*,.mkv,.avi"
+                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              />
+              {file && (
+                <span className="muted">
+                  سيُرفع: {file.name} ({(file.size / (1024 * 1024)).toFixed(1)} MB)
+                </span>
+              )}
             </div>
             <div className="field" style={{ gridColumn: 'span 2' }}>
               <label htmlFor="videoPath">مسار الفيديو</label>
@@ -135,8 +161,8 @@ export default function AnalysisPage() {
               />
               قصّ اللقطات تلقائيًا
             </label>
-            <button className="button primary" type="submit" disabled={starting}>
-              {starting ? 'جارٍ الإنشاء…' : 'ابدأ التحليل'}
+            <button className="button primary" type="submit" disabled={starting || uploading}>
+              {uploading ? 'جارٍ الرفع…' : starting ? 'جارٍ الإنشاء…' : 'ابدأ التحليل'}
             </button>
           </div>
           {error && <p className="error">{error}</p>}

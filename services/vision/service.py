@@ -7,8 +7,9 @@
     POST /jobs/{job_id}/cancel   إلغاء مهمة لم تبدأ/تنتهِ
     GET  /schema/vision-session-result  JSON Schema للعقد المشترك
 
-البثّ المباشر غير مدعوم هنا بعد. التنفيذ الحالي داخل الخدمة نفسها (خيط
-FastAPI الخلفي)؛ يُستبدل بعامل Redis في المرحلة التالية.
+البثّ المباشر غير مدعوم هنا بعد. التنفيذ داخل الخدمة افتراضيًا (خيط
+FastAPI الخلفي)؛ وعند ضبط ``REDIS_URL`` تُحفظ المهام في Redis وتُدفع إلى
+طابور ينفّذه العامل المستقل ``worker.py``.
 """
 from __future__ import annotations
 
@@ -23,6 +24,7 @@ from pydantic import BaseModel
 
 from src.analysis import AnalysisRequest, JobStore, run_analysis
 from src.contracts import VisionSessionResult
+from src.queue import JobStoreProtocol, RedisJobQueue, RedisJobStore
 
 app = FastAPI(
     title="Academy Vision Service",
@@ -37,7 +39,18 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-store = JobStore()
+store: JobStoreProtocol
+job_queue: RedisJobQueue | None
+
+_redis_url = os.environ.get("REDIS_URL")
+if _redis_url:
+    # وضع العامل المستقل: الحالة في Redis والتنفيذ في worker.py.
+    store = RedisJobStore.from_url(_redis_url)
+    job_queue = RedisJobQueue.from_url(_redis_url)
+else:
+    # وضع التطوير: كل شيء داخل هذه العملية.
+    store = JobStore()
+    job_queue = None
 
 
 class HealthResponse(BaseModel):
@@ -96,7 +109,10 @@ def analyze(request: AnalysisRequest, background: BackgroundTasks) -> dict:
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
-    background.add_task(_run_job, request)
+    if job_queue is not None:
+        job_queue.push(request.job_id)
+    else:
+        background.add_task(_run_job, request)
     return {"jobId": request.job_id, "status": "queued", "progress": 0}
 
 
@@ -134,8 +150,11 @@ def job_result(job_id: str) -> dict:
 @app.post("/jobs/{job_id}/cancel")
 def cancel_job(job_id: str) -> dict:
     record = _job_or_404(job_id)
+    if job_queue is not None:
+        # إن لم تُسحب بعد تُزال من الطابور؛ وإن كانت تعمل فالعامل يتحقق من الحالة.
+        job_queue.remove(job_id)
     cancelled = store.cancel(job_id)
-    return {"jobId": record.request.job_id, "cancelled": cancelled, "status": record.status}
+    return {"jobId": record.request.job_id, "cancelled": cancelled, "status": store.get(job_id).status}
 
 
 @app.get("/clips/{job_id}/{filename}")
