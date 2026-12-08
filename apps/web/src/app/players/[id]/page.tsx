@@ -10,6 +10,7 @@ import {
   type PlayerSession,
   type PlayerSummary,
 } from '@/lib/api';
+import { scaleSeries, toPolyline } from '@/lib/chart';
 
 function signed(value: number, digits = 1): string {
   const sign = value > 0 ? '+' : '';
@@ -125,6 +126,20 @@ export default function PlayerFilePage() {
         </section>
       )}
 
+      {sessions.length > 1 &&
+        (() => {
+          const ordered = [...sessions].reverse(); // الأقدم أولًا
+          const speeds = ordered.map((s) => s.players[0]?.metrics.maxSpeedMps ?? 0);
+          const distances = ordered.map((s) => s.players[0]?.metrics.totalDistanceM ?? 0);
+          return (
+            <section className="panel">
+              <h2>تطوّر الجلسات</h2>
+              <Sparkline values={speeds} label="أقصى سرعة" unit="م/ث" color="var(--accent)" />
+              <Sparkline values={distances} label="المسافة" unit="م" color="#4aa3ff" />
+            </section>
+          );
+        })()}
+
       {sessions.length === 0 ? (
         <section className="panel">
           <h2>لا توجد جلسات بعد</h2>
@@ -211,5 +226,44 @@ export default function PlayerFilePage() {
         })
       )}
     </main>
+  );
+}
+
+/** خط زمني صغير لقيم جلسات متتالية (SVG بلا مكتبات). */
+function Sparkline({
+  values,
+  label,
+  unit,
+  color,
+}: {
+  values: number[];
+  label: string;
+  unit: string;
+  color: string;
+}) {
+  const points = scaleSeries(values, 320, 60);
+  if (points.length === 0) return null;
+  const latest = values[values.length - 1] ?? 0;
+
+  return (
+    <div className="spark">
+      <div className="spark-head">
+        <span>{label}</span>
+        <span className="muted">
+          {latest.toFixed(1)} {unit}
+        </span>
+      </div>
+      <svg viewBox="0 0 320 60" role="img" aria-label={label}>
+        <polyline
+          fill="none"
+          stroke={color}
+          strokeWidth={2}
+          points={toPolyline(points)}
+        />
+        {points.map((point, index) => (
+          <circle key={index} cx={point.x} cy={point.y} r={2.5} fill={color} />
+        ))}
+      </svg>
+    </div>
   );
 }
